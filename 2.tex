@@ -1,0 +1,1011 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{fancyvrb}
+\usepackage{enumitem}
+\usepackage{xcolor}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1em}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newenvironment{solution}{\par\medskip\noindent\color{blue!70!black}\textbf{SOLUTION: }}{\par\medskip}
+\newenvironment{solutionh}{\par\medskip\noindent\color{blue!70!black}\textbf{SOLUTION/HINT: }}{\par\medskip}
+
+\begin{document}
+
+\begin{center}
+    {\large \textbf{CSCI 4210 --- Operating Systems}} \\
+    \vspace{0.5em}
+    {\Large \textbf{Exam 2 Prep and Sample Problems (document version 1.1)}} \\
+    \vspace{0.2em}
+    {\large \textbf{(v1.1) SELECTED SOLUTIONS}}
+\end{center}
+
+\begin{itemize}[leftmargin=*]
+    \item Exam 2 is on Tuesday, August 13; we will review sample problems on Monday, August 12
+    \item Exam 2 will be a 120-minute exam (4:10-6:10PM) in DCC 308
+    \item If you have extra-time accommodations, then you will have either 180 minutes (50\%) or 240 minutes (100\%); your exam will be in DCC 330; for 50\% extra-time, your start time is 3:10PM; for 100\% extra-time, your start time is 2:10PM
+    \item No calculators, cellphones, etc.; please be sure to turn off electronic devices before the exam
+    \item You will be allowed to use \textbf{one} double-sided or \textbf{two} single-sided 8.5"x11" cribsheets
+    \item Make-up exams are given only with an official excused absence (http://bit.ly/rpiabsence); also re-read the syllabus
+    \item Exam 2 covers everything through Friday, August 9, including Lecture Exercise 3, Homework 3, and the Project; this includes process and thread creation, process and thread management, shared memory, synchronization, mutual exclusion, network programming (both TCP and UDP), virtual memory, and CPU scheduling
+    \item Relevant topics from earlier in the semester are static and dynamic memory allocation, pointer arithmetic, I/O buffering, character strings, pipes, and file descriptors
+    \item To prepare for the exam, focus on the posted code examples and suggested "to do" items, as well as other code modifications you can think of; read man pages and review the behavior of all system calls and library functions we have covered; and network programming
+    \item \textbf{All work on the exam must be your own; do not copy or communicate with anyone else about the exam both during and after the exam until it is graded}
+\end{itemize}
+
+\section*{Sample problems}
+
+Practice problems for Exam 2 are provided on the pages that follow. Feel free to post your solutions in the Discussion Forum; and reply to posts if you agree or disagree with the proposed approaches/solutions. \textbf{Also refer back to Exam 1 review material.}
+
+Use the assumptions below for the sample questions given:
+\begin{itemize}[leftmargin=*]
+    \item Assume all system calls and library functions complete successfully.
+    \item Assume that the top-level thread ID is 777, with child threads numbered sequentially 800, 801, 802, etc.
+    \item Assume that we are running a 64-bit architecture.
+    \item Assume all header files are included such that the code compiles successfully without warnings or errors.
+\end{itemize}
+
+Some selected hints and solutions are shown on the next few pages.
+\newpage
+
+\begin{enumerate}
+    \item What do the following system calls do? What are their input arguments and return values?
+    \begin{itemize}
+        \item \code{shmget()}
+        \item \code{shmat()}
+        \item \code{shmdt()}
+        \item \code{shmctl()}
+    \end{itemize}
+    \begin{solution}
+    Refer to the man pages directly, as well as the posted \code{shm.c}, \code{shm-synch.c}, and \code{count-shm.c} examples.
+    \end{solution}
+
+    \item How can two processes share data via a shared memory segment, i.e., what are the series of system calls required? Since \code{shmat()} returns a generic pointer (i.e., \code{void *}), how can we be sure both processes interpret the shared data correctly?
+    \begin{solution}
+    Refer to the \code{shm.c}, \code{shm-count.c}, \code{shm-string.c}, and \code{shm-synch.c} examples, as well as Lecture Exercise 3. In brief, processes must call \code{shmget()}, then call \code{shmat()} to obtain a generic \code{void *} pointer to the shared memory segment. See Question 4 below for details on \code{shmdt()}.
+
+    It is up to the processes (through their design and implementation) to correctly interpret the shared data; in other words, you as programmers must clearly define and document the structure of the shared memory and the protocol used to safely access it.
+    \end{solution}
+
+    \item Without any synchronization between the two processes from Question 2 above, what could go wrong?
+    \begin{solution}
+    Again refer to the posted examples and notes. In brief, lines of C source code could interleave between the multiple processes that access the shared memory segment; similarly, assembly-level code could interleave.
+
+    Such interleaving may cause data corruption, e.g., in the \code{shm-count.c} example, if interleaving occurs between updates, the sum is smaller than the expected correct value due to synchronization errors.
+
+    In addition to data corruption, the second type of synchronization errors involve sequences of instructions executing in the ``wrong'' order. As an example, a process writing data to a shared memory segment might not completely write all of its necessary data before another process attempts to read the data. The reader could then end up with an incomplete set of data; such sequencing errors often lead to data corruption.
+    \end{solution}
+
+    \item How is a shared memory segment deleted? And if a shared memory segment is deleted while other processes are attached to it, what happens?
+    \begin{solution}
+    From Question 2 above, once done accessing the shared memory segment, processes should call \code{shmdt()} to detach from the shared memory segment. (Technically, when a process exits normally, all attached shared memory segments are detached.)
+
+    To delete a shared memory segment, a call to \code{shmctl()} is made with \code{IPC\_RMID} as its second parameter. See the man page for \code{shmctl()}; from this man page, ``The segment will actually be destroyed only after the last process detaches....''
+    \end{solution}
+\end{enumerate}
+
+\newpage
+Also note from man \code{shmdt} that ``After a \code{fork(2)}, the child inherits the attached shared memory segments.'' Further, ``After an \code{execve(2)}, all attached shared memory segments are detached from the process.''
+
+Be sure to understand why the above scenarios make sense.
+\begin{enumerate}[resume]
+    \item Write a C program to create a shared memory segment with a known key and a size of 1024 bytes. Write a separate C program to attach to the shared memory segment and write the Fibonacci sequence starting with F(0) = 0 and F(1) = 1. Use an \code{unsigned long} data type for each value and either fill up the 1024 bytes or stop when overflow occurs.
+    
+    Finally, write a third C program to attach to the shared memory segment and simply display the Fibonacci sequence from the shared memory. As an optional command-line argument, if \code{-RM\_SHM} is specified (as shown below), the shared memory segment is also deleted by this third program.
+
+    \begin{Verbatim}[commandchars=\\\{\}]
+    bash$ ./a.out -RM_SHM
+    \end{Verbatim}
+
+    \item Write a C program to create a shared memory segment with a known key and a size of 64 bytes. Next, have this program prompt the user to repeatedly enter a line of text. Each line is written to the shared memory segment, truncating the line to fit, if necessary.
+    
+    Write a second C program to attach to the shared memory segment and wait for data to be added. When data is written by the first process, this second process downcases all data and displays it.
+    
+    Note that the first process must not display the prompt until the second process has downcased and displayed the data. Further, the two processes must be completely separate, i.e., do not use \code{fork()} to solve this problem.
+    
+    As a hint, use the first few byte(s) of the shared memory segment to relay synchronization information from one process to the other. Create a synchronization protocol to ensure there are no synchronization errors in your solution. (Do not use semaphores to solve this problem.)
+    
+    \begin{solution}
+    Refer to the \code{prep-Q6writer.c} and \code{prep-Q6reader.c} source code files directly, which will be posted on Monday, August 14.
+    
+    Note that CTRL-D will exit the \code{prep-Q6writer.c} program and mark the shared memory segment for deletion.
+    \end{solution}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[resume]
+    \item What do the following library functions do? What are their input arguments and return values? And how do they get compiled in to your code?
+    \begin{itemize}
+        \item \code{pthread\_create()}
+        \item \code{pthread\_detach()}
+        \item \code{pthread\_self()}
+        \item \code{pthread\_mutex\_lock()}
+        \item \code{pthread\_mutex\_unlock()}
+        \item \code{pthread\_join()}
+        \item \code{pthread\_exit()}
+    \end{itemize}
+    \begin{solution}
+    Refer to the man pages directly, as well as the posted code examples, including \code{alarm-v3.c}, \code{mutex-example.c}, \code{mutex-example-broken.c}, and \code{threads-example.c}, as well as Lecture Exercise 3.
+    \end{solution}
+
+    \item In a multi-threaded program, describe at least two types of synchronization errors that can occur. How best can these situations be avoided?
+    \begin{solution}
+    Refer to the posted notes and code examples for a variety of synchronization problems that could occur at the thread level. In brief, lines of C source code could interleave between multiple threads; further, assembly-level code could also interleave.
+
+    To avoid these problems, synchronization is necessary. To synchronize threads, a mutex variable can serve as a lock that ensures mutual exclusion for a set of critical sections (see Question 9 below) across multiple threads.
+    \end{solution}
+
+    \item What is a critical section? Why is it important in multi-threaded programming? Are there also critical sections in multi-process programming, i.e., in support of inter-process communication (IPC)?
+    \begin{solution}
+    A critical section of code is a block of one or more statements for which mutual exclusion is required. Specifically, when one thread is running in its critical section, no other threads may be in their corresponding critical sections.
+    
+    Without identifying critical sections and implementing protective synchronization measures, data corruption may occur.
+    
+    And it does also make sense to identify critical sections in multi-process programs, in particular in support of IPC.
+    
+    Groups of critical sections are typically associated per each shared resource (e.g., a shared variable or a set of related shared variables).
+    
+    For example, shared resource A might have three critical sections protected via a \code{mutex\_A} variable, whereas shared resource B might have four critical sections protected via a \code{mutex\_B} variable, etc.
+    
+    Here, if a critical section requires access to both A and B, we run the risk of deadlock. In this case, deadlock may occur if one thread acquires \code{mutex\_A} and a different thread acquires \code{mutex\_B}.
+    \end{solution}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+int main()
+{
+    close( 0 );
+    close( 1 );
+    
+    char * s = "ARE YOU READY FOR THE EXAM?";
+    
+    int * p = malloc( 2 * sizeof( int ) );
+    pipe( p );
+    
+    pid_t pid = fork();
+    
+    if ( pid == 0 )
+    {
+        write( *(p + 1), s, 20 );
+        printf( "%s!\n", s );
+    }
+    else /* pid > 0 */
+    {
+        waitpid( pid, NULL, 0 );
+        char * buffer = calloc( 1024, sizeof( char ) );
+        int rc = read( *p, buffer, 1024 );
+        printf( "(read %d bytes)\n", rc );
+        *(buffer + 14) = *(buffer + 18) = *(buffer + rc) = '\0';
+        fprintf( stderr, "%s%sNOT!\n", buffer + 8, buffer + 15 );
+        fprintf( stderr, "%s\nHOPEFULLY.\n", buffer + 28 );
+    }
+    
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    (a) What is the \textbf{exact} terminal output?
+    
+    (b) From the shell, how would you redirect terminal output to go to an output file?
+    
+    (c) How would the output change if the \code{waitpid()} call was removed?
+    
+    (d) How would the output change if the two \code{close()} calls were removed?
+\end{enumerate}
+
+\newpage
+\textbf{SOLUTIONS AND HINTS TO QUESTION 10:}
+
+(a) What is the \textbf{exact} terminal output?
+\begin{solutionh}
+The initial \code{close()} calls ensure that the read and write ends of the pipe are descriptors 0 and 1. Therefore, only the \code{fprintf()} calls to \code{stderr} produce output to terminal.
+
+There is no interleaving output since (1) the \code{waitpid()} call in the parent process occurs before the parent process produces any output and (2) no output occurs after the \code{fork()} call through to the \code{waitpid()} call.
+
+(Compile and execute the code to see the output.)
+\end{solutionh}
+
+(b) From the shell, how would you redirect terminal output to go to an output file?
+\begin{solution}
+\begin{Verbatim}[commandchars=\\\{\}]
+bash$ ./a.out > output.txt 2>&1
+\end{Verbatim}
+\end{solution}
+
+(c) How would the output change if the \code{waitpid()} call was removed?
+\begin{solutionh}
+Without \code{waitpid()}, the parent process blocks on the \code{read()} call until data is available on the pipe. Therefore, the \code{write()} call in the child process is guaranteed to execute before the \code{read()} call. Further, the \code{read()} call will run before the child process runs its subsequent \code{printf()} call (which also writes to the pipe).
+\end{solutionh}
+
+(d) How would the output change if the two \code{close()} calls were removed?
+\begin{solutionh}
+Without the \code{close()} calls, the pipe uses descriptors 3 and 4. Therefore, the \code{printf()} in the child process displays to the terminal.
+\end{solutionh}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
+
+#define SHM_SHARED_KEY 8000
+
+int main( int argc, char ** argv )
+{
+    int shmid = shmget( SHM_SHARED_KEY, sizeof( int * ), IPC_CREAT | 0660 );
+    int * data = shmat( shmid, NULL, 0 );
+    
+    int pid = fork();
+    
+    if ( pid > 0 ) waitpid( pid, NULL, 0 );
+    
+    int i, stop = 6;
+    
+    for ( i = 1 ; i <= stop ; i++ )
+    {
+        *(data + (i % 2)) += i;
+    }
+    
+    printf( "%s: *data is %d\n", pid > 0 ? "PARENT" : "CHILD", *data );
+    printf( "%s: *(data + 1) is %d\n", pid > 0 ? "PARENT" : "CHILD", *(data + 1) );
+    
+    shmdt( data );
+    
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    (a) Assuming that the shared memory segment does not initially exist, what is the \textbf{exact} terminal output?
+    
+    (b) Add code to delete the shared memory segment such that only one process actually deletes the segment. For this, do not assume that system calls will always return successfully.
+    
+    (c) What is the \textbf{exact} terminal output if the \code{waitpid()} call is removed?
+\end{enumerate}
+\newpage
+\textbf{SOLUTIONS AND HINTS TO QUESTION 11:}
+
+(a) Assuming that the shared memory segment does not initially exist, what is the \textbf{exact} terminal output?
+\begin{solution}
+Given the \code{waitpid()} call, the child process will always write to the shared memory segment and produce its output before the parent process proceeds. Terminal output is as follows:
+\begin{Verbatim}[commandchars=\\\{\}]
+CHILD: *data is 12
+CHILD: *(data + 1) is 9
+PARENT: *data is 24
+PARENT: *(data + 1) is 18
+\end{Verbatim}
+\end{solution}
+
+(b) Add code to delete the shared memory segment such that only one process actually deletes the segment. For this, do not assume that system calls will always return successfully.
+\begin{solution}
+To have the parent process delete the shared memory segment, the code below is added after the call to \code{shmdt()}:
+\begin{Verbatim}[commandchars=\\\{\}]
+if ( pid > 0 )
+{
+    /* remove the shared memory segment */
+    if ( shmctl( shmid, IPC_RMID, 0 ) == -1 )
+    {
+        perror( "PARENT: shmctl() failed" );
+        exit( EXIT_FAILURE );
+    }
+}
+\end{Verbatim}
+\end{solution}
+\newpage
+(c) What is the \textbf{exact} terminal output if the \code{waitpid()} call is removed?
+\begin{solutionh}
+If the \code{waitpid()} call is removed, both the updates to the shared memory segment and the output between the parent and child processes are interleaved. Here, two synchronization issues can occur. First, the two pairs of \code{printf()} calls may occur while the other process is updating the global \code{data} variable. Second, the update statement itself might interleave at the assembly level.
+
+Terminal output is as follows:
+\begin{Verbatim}[commandchars=\\\{\}]
+                    int pid = fork()
+                       /         \
+                      /           \
+        PARENT: *data is <v1>           CHILD: *data is <v3>
+        PARENT: *(data + 1) is <v2>     CHILD: *(data + 1) is <v4>
+\end{Verbatim}
+Here, \code{<v1>} and \code{<v2>} are typically going to be 12 and 9, respectively, and \code{<v3>} and \code{<v4>} are typically going to be 24 and 18, respectively.
+
+The minimum value of \code{<v1>} or \code{<v3>} is 2, which can occur if the first process to access the global \code{*data} reads 0 into some register, adds 2 to that register, then gets context-switched out; during this context switch, the other process makes numerous updates and then context-switches out before it displays its two lines of output; when we return to the first process, all updates are overwritten since it simply writes 2 back to \code{data[0]}; finally, switching back to the second process, it displays 2. Similarly, the minimum value of \code{<v2>} or \code{<v4>} is 1.
+
+The corresponding maximum values of \code{<v1>} and \code{<v3>} are 24. And the maximum values of \code{<v2>} and \code{<v4>} are 18. If the update statements interleave within the \code{for} loop, though, the maximum values might not be reached.
+\end{solutionh}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <pthread.h>
+
+void * go( void * arg )
+{
+    char * s = calloc( strlen( arg ) + 1, sizeof( char ) );
+    strcpy( s, arg );
+    *(s + 6) = '\0';
+    fprintf( stderr, "%s", s );
+    return NULL;
+}
+
+int main()
+{
+    int a = 1;
+    pthread_t tid;
+    char * q = "READY FOR THE EXAM";
+    pthread_create( &tid, NULL, go, q );
+    if ( a == 1 ) pthread_join( tid, NULL );
+    fprintf( stderr, "%s", q );
+    if ( a == 2 ) pthread_join( tid, NULL );
+    fprintf( stderr, "!\n" );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    (a) What is the \textbf{exact} terminal output?
+    
+    (b) How does the output change if variable \code{a} is initialized to 2?
+    
+    (c) How does the output change if variable \code{a} is initialized to 3?
+\end{enumerate}
+
+\newpage
+\textbf{SOLUTIONS AND HINTS TO QUESTION 12:}
+
+(a) What is the \textbf{exact} terminal output?
+\begin{solution}
+With variable \code{a} initialized to 1, no interleaving of instructions occurs. Terminal output is as follows:
+\begin{Verbatim}[commandchars=\\\{\}]
+READY READY FOR THE EXAM!
+\end{Verbatim}
+\end{solution}
+
+(b) How does the output change if variable \code{a} is initialized to 2?
+\begin{solution}
+When variable \code{a} is initialized to 2, interleaving may occur. There are two possible outputs, as shown below, with the first output much more likely to occur.
+\begin{Verbatim}[commandchars=\\\{\}]
+READY FOR THE EXAMREADY !
+
+READY READY FOR THE EXAM!
+\end{Verbatim}
+To potentially see the interleaved output on the terminal, try adding a short \code{usleep()} call after \code{pthread\_create()} in \code{main()} or before \code{fprintf()} in the \code{go()} thread function.
+\end{solution}
+
+(c) How does the output change if variable \code{a} is initialized to 3?
+\begin{solution}
+When variable \code{a} is initialized to 3, interleaving may occur. There are four possible outputs, as shown below, with the first output much more likely to occur. Note that without calling \code{pthread\_join()} at all, the main thread is likely to exit before the child thread is able to do much of anything.
+\begin{Verbatim}[commandchars=\\\{\}]
+"READY FOR THE EXAM!\n"              <== child thread does not display anything
+
+"READY READY FOR THE EXAM!\n"        <== child thread displays its output first
+
+"READY FOR THE EXAMREADY !\n"       <== child thread displays its output before
+                                         final fprintf() in main()
+
+"READY FOR THE EXAM!\nREADY "          <== child thread displays its output after
+                                         final fprintf() in main()
+\end{Verbatim}
+As with part (b), to potentially see the interleaved output, try adding short \code{usleep()} calls at various points after \code{pthread\_create()} in \code{main()}.
+\end{solution}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <pthread.h>
+
+void * charms( void * arg )
+{
+    int * s = (int *)arg;
+    printf( "%ld lucky %d\n", pthread_self(), *s );
+    return NULL;
+}
+
+int main()
+{
+    pthread_t tid1, tid2;
+    int rc = -1, x = 7;
+    rc = pthread_create( &tid1, NULL, charms, &x );
+    rc = pthread_create( &tid2, NULL, charms, &x );
+    x = 13;
+    rc = pthread_join( tid1, NULL );
+    printf( "%d unlucky %d\n", rc, x );
+    rc = pthread_join( tid2, NULL );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    (a) What is the \textbf{exact} terminal output?
+    
+    (b) How does the output change if the \code{charms()} function returns \code{arg} instead of \code{NULL}?
+\end{enumerate}
+
+\newpage
+\textbf{SOLUTIONS AND HINTS TO QUESTION 13:}
+
+(a) What is the \textbf{exact} terminal output?
+\begin{solution}
+Given the first \code{pthread\_join()} call, the first child thread is guaranteed to display its output and terminate before the main thread displays its output. Interleaving and terminal output occurs as shown below.
+\begin{Verbatim}[commandchars=\\\{\}]
+<first-child-and-main-thread>     <second-child-thread>
+800 lucky <7 or 13>          <====> 801 lucky <7 or 13>
+0 unlucky 13                 <====> 
+\end{Verbatim}
+Note that the above output possibilities occur because the code is interleaved as follows:
+\begin{Verbatim}[commandchars=\\\{\}]
+x = 7;
+pthread_create() calls.....................................
+|                            |                         |
+<main>                       <first-child-thread>      <second-child-thread>
+x = 13;                      *s = arg;                 *s = arg;
+pthread_join(); <----------- printf( ... );            printf( ... );
+printf( ... );               |                         |
+pthread_join(); <--------------------------------------
+\end{Verbatim}
+Add \code{usleep()} calls after the \code{pthread\_create()} calls to better see the interleaved terminal output.
+\end{solution}
+
+(b) How does the output change if the \code{charms()} function returns \code{arg} instead of \code{NULL}?
+\begin{solution}
+If the \code{charms()} function returns \code{arg} instead of \code{NULL}, terminal output does not change.
+
+If we also updated the \code{pthread\_join()} calls to capture what each thread returns, we would have a pointer to \code{x} returned for both threads.
+\end{solution}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <pthread.h>
+
+void * qwerty( void * arg )
+{
+    int * q = (int *)arg;
+    *q += 6;
+    printf( "%ld lucky %d\n", pthread_self(), *q );
+    return NULL;
+}
+
+int main()
+{
+    pthread_t tid1, tid2;
+    int x = 7;
+    int rc = pthread_create( &tid1, NULL, qwerty, &x );
+    rc = pthread_create( &tid2, NULL, qwerty, &x );
+    x = 13;
+    rc = pthread_join( tid1, NULL );
+    printf( "%d unlucky %d\n", rc, x );
+    rc = pthread_join( tid2, NULL );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    (a) What is the \textbf{exact} terminal output?
+    
+    (b) Identify critical section(s) and use at most one mutex variable to implement a fully synchronized solution that avoids corruption with variable x. More specifically, add to the code above without changing it or deleting any of the existing code; use arrows to show where the additional code would be added.
+    
+    (c) Next, write a C program that makes use of a shared memory segment to implement the same functionality and behavior of the above code. In other words, convert the multi-threaded code above into a multi-process version by using \code{fork()} and \code{waitpid()} instead of \code{pthread\_create()} and \code{pthread\_join()}.
+\end{enumerate}
+\newpage
+\textbf{SOLUTIONS AND HINTS TO QUESTION 14:}
+
+(a) What is the \textbf{exact} terminal output?
+\begin{solution}
+Unlike Question 13, in this question, the child threads change variable \code{x} back in \code{main()} via local pointers \code{q}. Still, the first child thread is guaranteed to display its output and terminate before the main thread displays its output.
+
+Interleaving and terminal output occurs as shown below.
+\begin{Verbatim}[commandchars=\\\{\}]
+<first-child-and-main-thread>     <second-child-thread>
+800 lucky <v1>               <====> 801 lucky <v3>
+0 unlucky <v2>               <====>
+\end{Verbatim}
+Here, the final value \code{<v2>} in \code{main()} could be 13, 19, or 25 (depending on when the child threads add 6 to \code{x} in relation to the \code{x=13} assignment statement in \code{main()}). Similarly, the values of \code{<v1>} and \code{<v3>} could then be 13, 19, or 25.
+
+Note that the above output possibilities occur because the code is interleaved as follows:
+\begin{Verbatim}[commandchars=\\\{\}]
+x = 7;
+pthread_create() calls.....................................
+|                            |                         |
+<main>                       <first-child-thread>      <second-child-thread>
+x = 13;                      *q = arg; *q += 6;        *q = arg; *q += 6;
+pthread_join(); <----------- printf( ... );            printf( ... );
+printf( ... );               |                         |
+pthread_join(); <--------------------------------------
+\end{Verbatim}
+Add \code{usleep()} calls after the \code{pthread\_create()} calls and after the \code{*q += 6} statement to better see the interleaved terminal output.
+\end{solution}
+
+\newpage
+(b) Identify critical section(s) and use at most one mutex variable to implement a fully synchronized solution that avoids corruption with variable x. More specifically, add to the code above without changing it or deleting any of the existing code; use arrows to show where the additional code would be added.
+
+\begin{solution}
+Critical sections are shown below in relation to variable \code{x} in \code{main()}, which is shared via pointer \code{q} in the two child threads. To achieve synchronization, a \code{mutex\_for\_x} variable is added.
+
+Note that at minimum, a thread obtains the \code{mutex\_for\_x} lock when it wants to change shared variable \code{x}. We do not include read access to \code{x} within our critical sections unless the problem requires this behavior, i.e., a specific sequence of multi-threaded instructions is required.
+\begin{Verbatim}[commandchars=\\\{\}]
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <pthread.h>
+
+pthread_mutex_t mutex_for_x = PTHREAD_MUTEX_INITIALIZER;
+
+void * qwerty( void * arg )
+{
+    int * q = (int *)arg;
+    pthread_mutex_lock( &mutex_for_x ); /*--<start critical section>--*/
+    {
+        *q += 6;
+    }
+    pthread_mutex_unlock( &mutex_for_x ); /*---<end critical section>---*/
+    printf( "%ld lucky %d\n", pthread_self(), *q );
+    return NULL;
+}
+
+int main()
+{
+    pthread_t tid1, tid2;
+    int x = 7;
+    int rc = pthread_create( &tid1, NULL, qwerty, &x );
+    rc = pthread_create( &tid2, NULL, qwerty, &x );
+    pthread_mutex_lock( &mutex_for_x ); /*--<start critical section>--*/
+    {
+        x = 13;
+    }
+    pthread_mutex_unlock( &mutex_for_x ); /*---<end critical section>---*/
+    rc = pthread_join( tid1, NULL );
+    printf( "%d unlucky %d\n", rc, x );
+    rc = pthread_join( tid2, NULL );
+    return EXIT_SUCCESS;
+}
+\end{Verbatim}
+\end{solution}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+
+#define SONNY 0
+
+void * wtf( void * arg )
+{
+    int * f = (int *)arg;
+    printf( "%ldA%d\n", pthread_self(), *f );
+    fprintf( stderr, "%ldB\n", pthread_self() );
+    return NULL;
+}
+
+int main()
+{
+    close( SONNY );
+    printf( "%ldC\n", pthread_self() );
+    fprintf( stderr, "%ldD\n", pthread_self() );
+    
+    int fd = open( "E.txt", O_WRONLY | O_CREAT | O_TRUNC, 0660 );
+    printf( "%ldF\n", pthread_self() );
+    fprintf( stderr, "%ldG%d\n", pthread_self(), fd );
+    
+    pthread_t tid1, tid2;
+    int rc = pthread_create( &tid1, NULL, wtf, &fd );
+    rc = pthread_create( &tid2, NULL, wtf, &rc );
+    
+    pthread_join( tid1, NULL );
+    pthread_join( tid2, NULL );
+    printf( "%ldH\n", pthread_self() );
+    fprintf( stderr, "%ldI\n", pthread_self() );
+    
+    fflush( NULL );
+    close( fd );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    (a) What is the \textbf{exact} terminal output?
+    
+    (b) What is the \textbf{exact} contents of the E.txt file?
+    
+    (c) How do the output and file contents change if \code{SONNY} is defined as 1 instead of 0?
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[resume]
+    \item For the processes described below, apply the FCFS, SJF, and SRT algorithms. Then for each process, calculate the wait time, turnaround time, and the number of preemptions (i.e., the number of times that the given process is preempted). If two or more events occur simultaneously, use ascending process ID order as the tie-breaking order (e.g., P1 is placed in the queue before P2).
+\end{enumerate}
+\begin{solution}
+\begin{Verbatim}[commandchars=\\\{\}]
++--------------+------------------+--------------+
+| Process ID   | CPU burst time   | Arrival time |
++--------------+------------------+--------------+
+|      P1      |       1 ms       |     3 ms     |
+|      P2      |      12 ms       |     1 ms     |
+|      P3      |       5 ms       |      0       |
+|      P4      |       4 ms       |     1 ms     |
++--------------+------------------+--------------+
+
+FCFS: | P3 | P2       | P4 |P1|
+      +----+----------+----+--+
+time: 0    5          17   21 22
+
++------------+-----------------+-----------+------------------+
+| Process ID | Turnaround Time | Wait Time | # of Preemptions |
++------------+-----------------+-----------+------------------+
+|     P1     |      19 ms      |   18 ms   |        0         |
+|     P2     |      16 ms      |    4 ms   |        0         |
+|     P3     |       5 ms      |    0      |        0         |
+|     P4     |      20 ms      |   16 ms   |        0         |
++------------+-----------------+-----------+------------------+
+
+SJF: | P3 |P1| P4 | P2       |
+     +----+--+----+----------+
+time: 0    5  6   10         22
+
++------------+-----------------+-----------+------------------+
+| Process ID | Turnaround Time | Wait Time | # of Preemptions |
++------------+-----------------+-----------+------------------+
+|     P1     |       3 ms      |    2 ms   |        0         |
+|     P2     |      21 ms      |    9 ms   |        0         |
+|     P3     |       5 ms      |    0      |        0         |
+|     P4     |       9 ms      |    5 ms   |        0         |
++------------+-----------------+-----------+------------------+
+\end{Verbatim}
+\end{solution}
+\newpage
+\begin{solution}
+\textbf{SOLUTION (CONTINUED):}
+\begin{Verbatim}[commandchars=\\\{\}]
+SRT: |P3 |pP1|P3| P4 | P2          |
+     +---+---+--+----+-------------+
+time: 0   3   4  6   10            22
+
++------------+-----------------+-----------+------------------+
+| Process ID | Turnaround Time | Wait Time | # of Preemptions |
++------------+-----------------+-----------+------------------+
+|     P1     |       1 ms      |    0      |        0         |
+|     P2     |      21 ms      |    9 ms   |        0         |
+|     P3     |       6 ms      |    1 ms   |        1         |
+|     P4     |       9 ms      |    5 ms   |        0         |
++------------+-----------------+-----------+------------------+
+\end{Verbatim}
+\end{solution}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Repeat the above problem for the RR algorithm; use a time slice of 3 ms. Repeat again with a time slice of 4 ms.
+\end{enumerate}
+\begin{solution} Keep careful track of the ready queue.
+\begin{Verbatim}[commandchars=\\\{\}]
+RR (time slice 3 ms)
+|
+P1 |>            X.
+P2 |> XXXp       XXXpXXXXXX.
+P3 |>XXXp        XX.
+P4 |>   XXXp     X.
+   +----------------------------------> time
+    1111111111222222222222222222223
+   0123456789012345678901234567890
+
++------------+-----------------+-----------+------------------+
+| Process ID | Turnaround Time | Wait Time | # of Preemptions |
++------------+-----------------+-----------+------------------+
+|     P1     |       7 ms      |    6 ms   |        0         |
+|     P2     |      21 ms      |    9 ms   |        2         |
+|     P3     |      12 ms      |    7 ms   |        1         |
+|     P4     |      15 ms      |   11 ms   |        1         |
++------------+-----------------+-----------+------------------+
+
+RR (time slice 4 ms)
+|
+P1 |>            X.
+P2 |> XXXXp      XXXXXXXX.
+P3 |>XXXXp       X.
+P4 |>   XXXX.
+   +----------------------------------> time
+    1111111111222222222222222222223
+   0123456789012345678901234567890
+
++------------+-----------------+-----------+------------------+
+| Process ID | Turnaround Time | Wait Time | # of Preemptions |
++------------+-----------------+-----------+------------------+
+|     P1     |      10 ms      |    9 ms   |        0         |
+|     P2     |      21 ms      |    9 ms   |        1         |
+|     P3     |      14 ms      |    9 ms   |        1         |
+|     P4     |      11 ms      |    7 ms   |        0         |
++------------+-----------------+-----------+------------------+
+\end{Verbatim}
+\end{solution}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Repeat the above problem but when a preemption occurs, add the preempted process to the beginning of the queue instead of the end of the queue. In other words, switch it with the next process on the ready queue.
+\end{enumerate}
+\begin{solution} As above, keep careful track of the ready queue.
+\begin{Verbatim}[commandchars=\\\{\}]
+Q(time  0): <empty>
+Q(time  1): P2 P4
+Q(time  3): P3 P4 P1
+Q(time  6): P2 P4 P1
+Q(time  8): P4 P1
+Q(time 11): P2 P1
+Q(time 14): P4 P1
+Q(time 17): P2 P1
+Q(time 18): P1
+Q(time 21): <empty>
+
+RR (time slice 3 ms)
+|
+P1 |>            X.
+P2 |> XXXp XXXp  XXXpXXX.
+P3 |>XXXp XX.
+P4 |>   XXXp X.
+   +----------------------------------> time
+    1111111111222222222222222222223
+   0123456789012345678901234567890
+
++------------+-----------------+-----------+------------------+
+| Process ID | Turnaround Time | Wait Time | # of Preemptions |
++------------+-----------------+-----------+------------------+
+|     P1     |      19 ms      |   18 ms   |        0         |
+|     P2     |      20 ms      |    8 ms   |        3         |
+|     P3     |       8 ms      |    3 ms   |        1         |
+|     P4     |      17 ms      |   13 ms   |        1         |
++------------+-----------------+-----------+------------------+
+\end{Verbatim}
+\end{solution}
+
+\newpage
+\begin{enumerate}[resume]
+    \item What do the following system calls related to UDP do? What are their input arguments and return values?
+    \begin{itemize}
+        \item \code{socket()}
+        \item \code{bind()}
+        \item \code{getsockname()}
+        \item \code{recvfrom()}
+        \item \code{sendto()}
+    \end{itemize}
+    \begin{solution}
+    Refer to the man pages directly, as well as the posted \code{udp-server.c} example.
+    \end{solution}
+
+    \item What do the following system calls related to TCP do? What are their input arguments and return values?
+    \begin{itemize}
+        \item \code{socket()}
+        \item \code{bind()}
+        \item \code{listen()}
+        \item \code{accept()}
+        \item \code{gethostbyname()}
+        \item \code{connect()}
+        \item \code{recv()}
+        \item \code{send()}
+    \end{itemize}
+    \begin{solution}
+    Refer to the man pages directly, as well as the posted \code{tcp-server-*.c} and \code{tcp-client.c} examples.
+    \end{solution}
+    
+    \item Describe the different types of servers (e.g., iterative) and where they might be best used.
+    \begin{solution}
+    Refer to the lecture notes for July 31.
+    \end{solution}
+
+    \item Related to Question 21 above, what does the \code{select()} system call do? What are its input arguments and return value? How is \code{select()} useful?
+    \begin{solution}
+    Refer to the man page and \code{tcp-server-multiplex.c} example. In brief, \code{select()} allows you to monitor multiple file descriptors simultaneously, which therefore avoids blocking calls to \code{accept()}, \code{read()}, \code{recv()}, etc.
+    \end{solution}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[resume]
+    \item What are the key differences between UDP and TCP? Which one is more reliable?
+    \begin{solution}
+    UDP is connection-less, unreliable, and has very low overhead; conversely, TCP is connection-oriented with error-checking, resequencing, etc., which therefore adds overhead. UDP traffic consists of discrete datagrams, whereas TCP traffic consists of packets sent over an established connection. Also note that TCP is a stream-based protocol, which means that we do not have a means of delineating specific packet boundaries.
+    \end{solution}
+
+    \item Related to Question 23 above, how does each endpoint ``know'' it has received all of the data sent?
+    \begin{solution}
+    Each layer of the seven-layer OSI Reference Model effectively communicates with the same layer at the remote endpoint. Within the various protocols, datagram/packet lengths and ``checksums'' help to ensure that all data is correctly received.
+    \end{solution}
+    
+    \item Why might \code{bind()} fail?
+    \begin{solution}
+    If a socket is already bound to a specific port number, calling \code{bind()} on another socket using the same port number will fail.
+    \end{solution}
+
+    \item What is data marshalling and why is it important? What library functions support data marshalling?
+    \begin{solution}
+    Data marshalling ensures that all data is sent in a uniform network format, which helps to ensure that endpoints properly interpret received data.
+    
+    Key examples here are integer data types \code{int} and \code{short}; regardless of the endianness on a given hardware architecture, integers sent across the network are sent in network byte order, which is big endian format.
+    
+    Another example is a date, which could be sent in many formats (e.g., MM/DD/YYYY, DD/MM/YYYY, YYYY/MM/DD, etc.); the application-level protocol must have a well-defined date format.
+    
+    Library functions that support data marshalling are \code{htons()}, \code{ntohs()}, \code{htonl()}, and \code{ntohl()}.
+    \end{solution}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+#define MAXBUFFER 9
+
+int main()
+{
+    char * buffer = malloc( MAXBUFFER );
+    int sd = socket( PF_INET, SOCK_DGRAM, 0 );
+    struct sockaddr_in server;
+    server.sin_family = PF_INET;
+    server.sin_addr.s_addr = htonl( INADDR_ANY );
+    server.sin_port = htons( 8128 );
+    bind( sd, (struct sockaddr *) &server, sizeof( server ) );
+    struct sockaddr_in client;
+    int n, len = sizeof( client );
+
+    while ( 1 )
+    {
+        n = recvfrom( sd, buffer, MAXBUFFER - 1, 0, (struct sockaddr *)&client,
+                      (socklen_t *)&len );
+        if ( n > 0 )
+        {
+            *(buffer + n) = '\0';
+            fprintf( stderr, "Rcvd %d bytes: \"%s\"", n, buffer );
+        }
+        else return EXIT_FAILURE;
+    }
+
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    (a) Assume that the server has just started running. What is the \textbf{exact} terminal output if a client sends a UDP datagram containing the string "LAKERS", and then a few minutes later a different client sends a UDP datagram containing the string "ABCDEFGHIJKLMNOPQRSTUVWXYZ"? Note that this server does not terminate. Also note that in UDP, when a datagram is received, if the given buffer is not large enough, datagrams are simply truncated, i.e., bytes in the datagram beyond the size of the buffer are ignored.
+    
+    (b) Expand the given code to send a response datagram back to the client. The response datagram must contain an \code{unsigned short} value with the number of bytes received followed by the third character received. If the number of bytes originally received was less than three, then send \code{'\0'} instead.
+\end{enumerate}
+
+\newpage
+\textbf{SOLUTIONS AND HINTS TO QUESTION 27:}
+
+(a) Assume that the server has just started running.
+What is the \textbf{exact} terminal output if a client sends a UDP datagram containing the string "LAKERS", and then a few minutes later a different client sends a UDP datagram containing the string "ABCDEFGHIJKLMNOPQRSTUVWXYZ"?
+Note that this server does not terminate. Also note that in UDP, when a datagram is received, if the given buffer is not large enough, datagrams are simply truncated, i.e., bytes in the datagram beyond the size of the buffer are ignored.
+\begin{solution}
+Exact terminal output of the server code is as follows:
+\begin{Verbatim}
+Rcvd 6 bytes: "LAKERS"Rcvd 8 bytes: "ABCDEFGH"
+\end{Verbatim}
+In this case, the string "IJKLMNOPQRSTUVWXYZ" is lost since it was in the UDP datagram but not read into memory in the \code{recvfrom()} call.
+\end{solution}
+
+(b) Expand the given code to send a response datagram back to the client. The response datagram must contain an \code{unsigned short} value with the number of bytes received followed by the third character received. If the number of bytes originally received was less than three, then send '\verb|\0|' instead.
+\begin{solution}
+The \code{if} clause within the \code{while} loop is expanded as shown below within the \code{PART\_B} section of the code.
+\begin{Verbatim}[commandchars=\\\{\}]
+while ( 1 )
+{
+    n = recvfrom( sd, buffer, MAXBUFFER - 1, 0, (struct sockaddr *)&client,
+                  (socklen_t *)&len );
+    if ( n > 0 )
+    {
+        *(buffer + n) = '\0';
+        fprintf( stderr, "Rcvd %d bytes: \"%s\"", n, buffer );
+#ifdef PART_B
+        int datagram_size = sizeof( unsigned short ) + sizeof( char );
+        void * data = calloc( 1, datagram_size );
+        *(unsigned short *)data = htons( n );
+        *(char *)(data + sizeof(unsigned short )) = ( n < 3 ? '\0' : *(buffer + 2) );
+        n = sendto( sd, data, datagram_size, 0, (struct sockaddr *)&client, len );
+        if ( n == -1 ) perror( "sendto() failed" );
+        free( data );
+#endif
+    }
+    else return EXIT_FAILURE;
+}
+\end{Verbatim}
+\end{solution}
+
+\newpage
+\begin{enumerate}[resume]
+    \item Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+#define MAXBUFFER 32
+
+int main()
+{
+    int listener = socket( PF_INET, SOCK_STREAM, 0 );
+    struct sockaddr_in server;
+    server.sin_family = PF_INET;
+    server.sin_addr.s_addr = htonl( INADDR_ANY );
+    unsigned short port = 8123;
+    server.sin_port = htons( port );
+    int n, len = sizeof( server );
+    bind( listener, (struct sockaddr *)&server, len );
+    listen( listener, 5 );
+    struct sockaddr_in client;
+    int fromlen = sizeof( client );
+    int newsd = accept( listener, (struct sockaddr *)&client,
+                      (socklen_t *)&fromlen );
+    
+    do
+    {
+        char * buffer = calloc( MAXBUFFER, sizeof( char ) );
+        n = recv( newsd, buffer, MAXBUFFER - 1, 0 );
+        
+        if ( n > 0 )
+        {
+            *(buffer + n) = *(buffer + 4) = '\0';
+            fprintf( stderr, "Rcvd %s%c-%s%s", buffer + 2, *(buffer + 1),
+                     buffer + 21, buffer + 30 );
+        }
+        free( buffer );
+    }
+    while ( n > 0 );
+    
+    close( newsd );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    (a) Assume that the server has just started running. What is the \textbf{exact} terminal output if a client connects and sends two TCP packets, the first containing "LAKERS" and the second containing "ABCDEFGHIJKLMNOPQRSTUVWXYZ" (and then disconnects)?
+    
+    (b) How does part (a) change if \code{MAXBUFFER} is set to 16 instead of 32?
+\end{enumerate}
+
+\newpage
+\textbf{SOLUTIONS AND HINTS TO QUESTION 28:}
+
+(a) Assume that the server has just started running. What is the \textbf{exact} terminal output if a client connects and sends two TCP packets, the first containing "LAKERS" and the second containing "ABCDEFGHIJKLMNOPQRSTUVWXYZ" (and then disconnects)?
+\begin{solution}
+If the two packets are sent without delay between the two client \code{send()} or \code{write()} calls, the server will have "LAKERSABCDEFGHIJKLMNOPQRSTUVWXYZ" available at the first \code{recv()} call. Therefore, terminal output will be:
+\begin{Verbatim}
+Rcvd KEA-PQRSTUVWXYYRcvd -
+\end{Verbatim}
+If there is enough of a delay between the two packets, the server will make two subsequent \code{recv()} calls. In this case, the output will be:
+\begin{Verbatim}
+Rcvd KEA-Rcvd CDB-VWXYZ
+\end{Verbatim}
+\end{solution}
+
+(b) How does part (a) change if \code{MAXBUFFER} is set to 16 instead of 32?
+\begin{solution}
+Unlike UDP, for TCP, we are guaranteed that all data is received on the remote end if enough \code{recv()} or \code{read()} calls are made. This is stream-based communication.
+
+If the server has "LAKERSABCDEFGHIJKLMNOPQRSTUVWXYZ" available at the first \code{recv()} call, terminal output will be:
+\begin{Verbatim}
+Rcvd KEA-Rcvd LMK-Rcvd Z-
+\end{Verbatim}
+And if there is enough of a delay between the two packets, the server will make two subsequent \code{recv()} calls. In this case, the output will be:
+\begin{Verbatim}
+Rcvd KEA-Rcvd CDB-Rcvd RSQ-
+\end{Verbatim}
+Note that since the \code{calloc()} call only allocates 16 bytes, there could be garbage data after the CDB- and RSQ- output shown above.
+\end{solution}
+
+\newpage
+\begin{enumerate}[resume]
+    \item How much total memory (in bytes) is not freed up on Questions with given code in this PDF? Add code to each of these questions as necessary to fix the memory leaks.
+\end{enumerate}
+
+\end{document}

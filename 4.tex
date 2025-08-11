@@ -1,0 +1,464 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{fancyvrb}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{tgschola}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1em}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\qlabel}[1]{\textbf{(#1)}}
+
+\begin{document}
+
+\noindent
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} p{0.5\textwidth} p{0.5\textwidth} r}
+\textbf{Name:} \underline{\hspace{5cm}} & \textbf{RCS ID:} \underline{\hspace{3.5cm}} & \framebox[2.5cm][l]{@rpi.edu} \\
+\end{tabular*}
+
+\begin{center}
+    {\large \textbf{$\Longrightarrow$ CSCI 4210 Operating Systems --- Exam 2 --- August 15, 2023 $\Longleftarrow$}} \\
+    \vspace{0.5em}
+    {\Large \textbf{SOLUTIONS (v1.0)}}
+\end{center}
+
+\section*{Overview}
+\begin{itemize}[leftmargin=*]
+    \item This is a 120-minute exam (4:10-6:10PM); if you have extra-time accommodations, then you have either 180 minutes (50\%) or 240 minutes (100\%) and should write your start and end times at the top of this page
+    \item Questions will not be answered except when there is a glaring mistake or ambiguity in the statement of a question; please do your best to interpret and answer each question
+    \item There are \textbf{12} questions on this exam, including two extra credit questions; this exam will be graded out of 60 possible points; with the extra credit questions, it is possible to get a 62
+    \item \textbf{Do not} detach any pages; further, anything written on the back of any pages of this exam will not be graded
+    \item You are allowed to use two double-sided or four single-sided 8.5"x11" cribsheets
+    \item \textbf{All work on this exam must be your own; do not copy or communicate with anyone else about this exam until the exam is graded}
+    \item Once we have graded your exam, solutions will be posted; the grade inquiry window (in Submitty) for this exam will end at 11:59PM on Saturday, August 19
+\end{itemize}
+
+\section*{Assumptions}
+\begin{enumerate}[label=\arabic*.]
+    \item Assume that all given code compiles without warnings or errors (unless otherwise noted)
+    \item Assume that all library function and system calls return successfully (unless otherwise noted)
+    \item Assume that all code runs on a 64-bit Ubuntu 20.04.6 LTS instance (unless otherwise noted)
+    \item Assume that threads initially run with a thread ID of 16; child thread IDs are then numbered sequentially as they are created starting at 32 (i.e., 32, 33, 34, etc.)
+\end{enumerate}
+
+\section*{Academic Integrity Confirmation}
+Please sign below to confirm that you will not copy and you will not cheat on this exam, which also means that you will not communicate with anyone under any circumstances about this exam until it is graded:
+\vspace{2em}
+
+Signature: \underline{\hspace{8cm}}
+\vspace{2em}
+
+\textbf{Any copying or collaborating with others will result in a grade of zero on this exam.}
+
+\newpage
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{(3 POINTS)} When you call \code{pthread\_detach()}, what happens? Circle the \textbf{best} answer.
+    \begin{enumerate}[label=(\alph*)]
+        \item The thread detaches by terminating and returning NULL
+        \item The thread creates a shared memory segment that is joined across all threads
+        \item The thread is set up to not be joined by its parent thread <<<< (pthread\_detach) CORRECT (3pts)
+        \item A child thread is acknowledged as terminated <<<< MAKE-UP (pthread\_join) CORRECT (3pts)
+        \item Memory is copied from one thread to another, i.e., they "join" resources
+        \item A new thread is created in a detached form within the running process
+    \end{enumerate}
+
+    \item \textbf{(3 POINTS)} How many total bytes are allocated on the runtime heap after the \code{free()} call completes in the code snippet shown below? Circle the \textbf{best} answer.
+    \begin{Verbatim}[commandchars=\\\{\}]
+void * q2( void * a )
+{
+    char * two = calloc( *((int *)a) + 19, sizeof( char ) );
+    for ( int b = 1; b <= sizeof( two ); b++ )
+    {
+        sprintf( two, "2222222222222222222" );
+        two = realloc( two, 26 + 10 * b );
+    }
+    return NULL;
+}
+
+int main()
+{
+    int * sage = calloc( 308, sizeof( int ) );
+    pthread_t t1, t2, t3;
+    pthread_create( &t1, NULL, q2, sage );
+    pthread_create( &t2, NULL, q2, sage );
+    pthread_create( &t3, NULL, q2, sage );
+    pthread_join( t3, NULL );
+    pthread_join( t2, NULL );
+    pthread_join( t1, NULL );
+    free( sage );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    \begin{tabular}{p{0.5\textwidth} p{0.5\textwidth}}
+        \qlabel{a} 118 & \qlabel{d} 308 \\
+        \qlabel{b} 127 & \qlabel{e} 318 <<<< CORRECT (3pts) \\
+        \qlabel{c} 235 & \qlabel{f} 337
+    \end{tabular}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)} What class of network is \code{stanford.edu}, with an IP address of 171.67.215.200? Circle the \textbf{best} answer.
+    \begin{enumerate}[label=(\alph*)]
+        \item Class A <<<< MAKE-UP (ucla.edu) CORRECT (3pts)
+        \item Class B <<<< (stanford.edu) CORRECT (3pts)
+        \item Class C
+        \item Class D (Multicast)
+        \item Class CA/US (since Stanford is in California)
+        \item Not enough information is provided about domain \code{stanford.edu}
+    \end{enumerate}
+    
+    \item \textbf{(3 POINTS)} In the code below, assume the \code{4.txt} file does not initially exist. After this code runs, what is the \textbf{exact} contents of the \code{4.txt} file? Circle the \textbf{best} answer.
+    \begin{Verbatim}[commandchars=\\\{\}]
+int main()
+{
+    short * q4 = calloc( 2, sizeof( short ) );
+    *q4 = htons( 255 );
+    *(q4 + 1) = htons( 511 );
+    int fd = open( "4.txt", O_WRONLY | O_CREAT, 0644 );
+    write( fd, q4, sizeof( short ) );
+    close( fd );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item 0xff01ff00
+        \item 0x01ff00ff
+        \item 0xff00
+        \item 0xff01
+        \item 0x00ff <<<< (255) CORRECT (3pts)
+        \item 0x01ff <<<< MAKE-UP (511) CORRECT (3pts)
+    \end{enumerate}
+
+    \item \textbf{(3 POINTS)} When you call \code{shmdt()}, what happens? Circle the \textbf{best} answer.
+    \begin{enumerate}[label=(\alph*)]
+        \item The process detaches from the already attached shared memory segment <<<< (shmdt) CORRECT (3pts)
+        \item A shared memory segment is created and attached to the process
+        \item Given a shared memory ID, the details (e.g., size) of the segment are returned
+        \item Given a shared memory key, the shared memory ID is returned <<<< MAKE-UP (shmget) CORRECT (3pts)
+        \item Given a shared memory ID, the shared memory key is returned
+        \item A shared memory segment with a specified size (in bytes) is attached to the process
+    \end{enumerate}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(10 POINTS)} Assume that initially there is no shared memory segment with key 6666. Also assume that local file \code{q6.txt} contains \code{"-ZYXWVUTSRQPON\#mlkjihgfedcba-\\n"}; review the given C code, then answer the questions below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+int main()
+{
+    key_t key = 6666;
+    int shmid = shmget( key, 66, IPC_CREAT | 0666 );
+    char * six = shmat( shmid, NULL, 0 );
+    pid_t pid = fork();
+    if ( pid > 0 ) waitpid( pid, NULL, 0 );
+    int fd = open( "q6.txt", O_RDONLY );
+    char * buffer = calloc( 66, sizeof( char ) );
+    read( fd, buffer, 6 );
+#ifdef PART_A
+    if ( pid == 0 ) strcpy( six, buffer + 2 );
+#endif
+    read( fd, buffer, 6 );
+#ifdef PART_B
+    if ( pid == 0 ) read( fd, buffer, 6 );
+    strcat( six, buffer + 2 );
+#endif
+    close( fd );
+    fprintf( stderr, "<%s>", six );
+    shmdt( six );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    \qlabel{a} If \code{PART\_A} is defined at compile time, what is the \textbf{exact} terminal output of this code?
+    
+    \vspace{4em}
+    
+    \qlabel{b} Assume that part (a) is done, i.e., one successful execution is complete. If this code is recompiled with only \code{PART\_B} defined, and you run this new executable, what is the \textbf{exact} terminal output of this second program execution? Note that \code{strcat()} concatenates (i.e., appends) the string pointed to by the second argument to the end of the string pointed to by the first argument.
+\end{enumerate}
+
+\newpage
+\textbf{SOLUTION TO QUESTION 6:}
+
+\qlabel{a} If \code{PART\_A} is defined at compile time, what is the \textbf{exact} terminal output of this code?
+
+\textbf{SOLUTION (4pts):} Given the \code{waitpid()} call, no interleaving occurs.
+Output is:
+\begin{verbatim}
+<YXWV><YXWV>      MAKE-UP: <BCDE><BCDE>
+\end{verbatim}
+\begin{itemize}[label={}]
+    \item [{[1pt]}] first \verb|<| and \verb|>| characters
+    \item [{[1pt]}] first "YXWV" (MAKE-UP: "BCDE")
+    \item [{[1pt]}] second \verb|<| and \verb|>| characters
+    \item [{[1pt]}] second "YXWV" (MAKE-UP: "BCDE")
+\end{itemize}
+\begin{itemize}[label={}]
+    \item [{[-2pts]}] subtract 2pts if answer includes interleaving output
+    \item [{[-1pt]}] subtract 1pt for each incorrect or out-of-order substring
+\end{itemize}
+{[do not subtract points below 0 for part (a)]}
+\vspace{2em}
+
+\qlabel{b} Assume that part (a) is done, i.e., one successful execution is complete. If the code is recompiled with only \code{PART\_B} defined, and you run this new executable, what is the \textbf{exact} terminal output of this second program execution? Note that \code{strcat()} concatenates (i.e., appends) the string pointed to by the second argument to the end of the string pointed to by the first argument.
+
+\textbf{SOLUTION (6pts):} Again given the early \code{waitpid()} call, no interleaving occurs.
+Output is:
+\begin{verbatim}
+<YXWV#mlk><YXWV#mlkSRQP>  MAKE-UP: <BCDE#nop><BCDE#nopHIJK>
+\end{verbatim}
+\begin{itemize}[label={}]
+    \item [{[1pt]}] first and second set of \verb|<| and \verb|>| characters
+    \item [{[1pt]}] first "YXWV" (MAKE-UP: "BCDE")
+    \item [{[1pt]}] first "\#mlk" (MAKE-UP: "\#nop")
+    \item [{[1pt]}] second "YXWV" (MAKE-UP: "BCDE")
+    \item [{[1pt]}] second "\#mlk" (MAKE-UP: "\#nop")
+    \item [{[1pt]}] final "SRQP" (MAKE-UP: "HIJK")
+\end{itemize}
+\begin{itemize}[label={}]
+    \item [{[-3pts]}] subtract 3pts if answer includes interleaving output
+    \item [{[-1pt]}] subtract 1pt for each incorrect or out-of-order substring
+\end{itemize}
+{[do not subtract points below 0 for part (b)]}
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(14 POINTS)} Consider the C code below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+void * seven( void * arg )
+{
+    printf( "%lu-%d\n", pthread_self(), *(int *)arg );
+    fprintf( stderr, "#%lu\n", pthread_self() ); return NULL;
+}
+
+int main()
+{
+    close( Q7 );
+    int * rc = calloc( 1, sizeof( int ) );
+    printf( "%lu?\n", pthread_self() );
+    fprintf( stderr, "%lu>>\n", pthread_self() );
+    int fd = open( "7.txt", O_WRONLY | O_CREAT | O_TRUNC, 0660 );
+    printf( "%lu#\n", pthread_self() );
+    fprintf( stderr, "7%lu$%d\n", pthread_self(), fd );
+    pthread_t tid1, tid2;
+    *rc = pthread_create( &tid1, NULL, seven, &fd );
+    *rc = pthread_create( &tid2, NULL, seven, rc );
+    pthread_join( tid2, NULL );
+    pthread_join( tid1, NULL );
+    free( rc ); fflush( NULL ); close( fd ); return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+\end{enumerate}
+\noindent\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}p{0.5\textwidth}p{0.5\textwidth}}
+\qlabel{a} What is the \textbf{exact} terminal output of this program if Q7 is defined as 1? Show all possible outputs. & \qlabel{b} From part (a), what is the \textbf{exact} contents of the 7.txt file? Show all possible outputs; if the file is empty, write <empty>. \\
+ & \\
+ & \\
+ & \\
+ & \\
+ & \\
+ & \qlabel{c} If Q7 is defined as 2 instead of 1, and we re-run this program, what is the \textbf{exact} contents of the 7.txt file? Show all possible outputs; if the file is empty, write <empty>.
+\end{tabular*}
+
+\newpage
+\textbf{SOLUTION TO QUESTION 7:}
+
+\qlabel{a} What is the \textbf{exact} terminal output of this program if Q7 is defined as 1? (Make-up is 2.) Show all possible outputs.
+\begin{Verbatim}[commandchars=\\\{\}]
+SOLUTION (5pts):     16>>        MAKE-UP: 16?
+                     716$1                 16#
+                       |                   / \
+                       / \             32-0 <===> 33-2
+                 #32 <===> #33       [or swap 32 and 33]
+                 [either order]      16?
+[1pt] 16>>                         16#
+[1pt] 716$1                        32-0 [or 33-0]
+[1pt] #32                          33-2 [or 32-2]
+[1pt] #33
+[1pt] Only last two lines interleave
+\end{Verbatim}
+
+\qlabel{b} From part (a), what is the \textbf{exact} contents of the 7.txt file? Show all possible outputs; if the file is empty, write <empty>.
+\begin{Verbatim}[commandchars=\\\{\}]
+SOLUTION (5pts):      16?        MAKE-UP (4pts): 716$2
+                      16#                       / \
+                      / \                  #32 <====> #33
+                 32-0 <==> 33-1            [either order]
+                 [or swap 32 and 33]       716$2
+[1pt] 16?                                  #32
+[1pt] 16#                                  #33
+[1pt] 32-0 [or 33-0]
+[1pt] 33-1 [or 32-1]
+[1pt] Only last two lines interleave......................
+\end{Verbatim}
+
+\qlabel{c} If Q7 is defined as 2 instead of 1 (make-up is 1 instead of 2), and we re-run this program, what is the \textbf{exact} contents of the 7.txt file? Show all possible outputs; if the file is empty, write <empty>.
+\begin{Verbatim}[commandchars=\\\{\}]
+SOLUTION (4pts):    716$2         MAKE-UP (5pts): 16?
+                      / \                       16#
+                 #32 <===> #33                  / \
+                 [either order]            32-0   33-1
+[1pt] 716$2                            [or swap 32 and 33]
+[1pt] #32                            [1pt] 16?
+[1pt] #33                            [1pt] 16#
+[1pt] Only last two lines interleave...[1pt] 32-0 [or 33-0]
+                                     [1pt] 33-1 [or 32-1]
+\end{Verbatim}
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(12 POINTS)} Consider the C code below. Assume that \texttt{EIGHT} is defined as 8 and that this code has just started running.
+    \begin{Verbatim}[commandchars=\\\{\}]
+int main()
+{
+    char * buffer = calloc( EIGHT - 1, sizeof( char ) );
+    int sd = socket( PF_INET, SOCK_STREAM, 0 );
+    struct sockaddr_in server;
+    server.sin_family = PF_INET;
+    server.sin_addr.s_addr = htonl( INADDR_ANY );
+    server.sin_port = htons( 8888 );
+    bind( sd, (struct sockaddr *)&server, sizeof( server ) );
+    listen( sd, 8 );
+    struct sockaddr_in client;
+    int i, n, len = sizeof( client );
+    int newsd = accept( sd, (struct sockaddr *)&client, (socklen_t *)&len );
+    fprintf( stderr, ":-" );
+    do
+    {
+        n = recv( newsd, buffer, EIGHT - 1, 0 );
+        fprintf( stderr, "(" );
+        for ( i = 0; i < n; i += 2 ) fprintf( stderr, "%c", *(buffer + i) );
+        fprintf( stderr, ")" );
+    }
+    while ( n > 0 );
+    fprintf( stderr, "-:" );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    \qlabel{a} What is the \textbf{exact} terminal output of this code if a client connects via TCP and sends the string \texttt{"H-OLPAE-Ku"} via a single \code{send()} call and then a few hours later sends the string \texttt{"H-AND1-FHuSN.!?\$"} via a second \code{send()} call? Assume the server code successfully reads all data in at least two corresponding \code{recv()} calls.
+    
+    \vspace{2em}
+    \qlabel{b} Continuing from part (a) above, what is the additional \textbf{exact} terminal output of this code if the TCP client closes the connection?
+    
+    \vspace{2em}
+    \qlabel{c} Continuing from part (b) above, is the server still running? Answer \textbf{YES} or \textbf{NO} only.
+\end{enumerate}
+
+\newpage
+\textbf{SOLUTION TO QUESTION 8:}
+
+\qlabel{a} What is the \textbf{exact} terminal output of this code if a client connects via TCP and sends the string "H-OLPAE-Ku" via a single send() call and then a few hours later sends the string "H-AND1-FHuSN.!?\$" via a second send() call? Assume the server code successfully reads all data in at least two corresponding recv() calls.
+\begin{verbatim}
+SOLUTION (7pts):
+:-(HOPE)(-u)(HAD-)(FuN!)(?)
+\end{verbatim}
+\begin{itemize}[label={}]
+    \item [{[1pt]}] \texttt{:-}
+    \item [{[1pt]}] \texttt{(HOPE)}
+    \item [{[1pt]}] \texttt{(-u)}
+    \item [{[1pt]}] \texttt{(HAD-)}
+    \item [{[1pt]}] \texttt{(FuN!)}
+    \item [{[1pt]}] \texttt{(?)}
+    \item [{[1pt]}] no newline \verb|'\n'| characters are printed
+\end{itemize}
+\begin{itemize}[label={}]
+    \item [{[-1pt for each incorrect or out-of-order substring, max of -3pts]}]
+\end{itemize}
+
+\qlabel{b} Continuing from part (a) above, what is the additional \textbf{exact} terminal output of this code if the TCP client closes the connection?
+\begin{verbatim}
+SOLUTION (3pts):
+()-:         [okay if answer to part (a) above is repeated here]
+\end{verbatim}
+\begin{itemize}[label={}]
+    \item [{[1pt]}] \texttt{()}
+    \item [{[1pt]}] \texttt{-:}
+    \item [{[1pt]}] no newline \verb|'\n'| characters are printed
+\end{itemize}
+
+\qlabel{c} Continuing from part (b) above, is the server still running? Answer \textbf{YES} or \textbf{NO} only.
+
+\textbf{SOLUTION (2pts):} NO (no partial credit)
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(6 POINTS)} Apply the Round Robin (RR) scheduling algorithm to the processes described in the table below. Use a timeslice of 4 ms. For each process, calculate the individual turnaround and wait times, as well as the number of times each process is preempted.
+
+    For all process arrivals and preemptions, add the given process to the end of the ready queue.
+    
+    If necessary, break ``ties'' based on process ID order (i.e., lowest to highest).
+    
+    As with the project, if a preemption occurs while there are no processes in the ready queue, do \textbf{not} count that as a preemption for that process.
+    
+    Ignore context switch times and other such overhead.
+    
+    Fill in the table below with your answers. The grid further below is optional for you to use.
+
+    \begin{tabular}{|l|c|c|c|c|c|}
+    \hline
+     & \textbf{CPU Burst} & \textbf{Arrival} & \textbf{Turnaround Time} & \textbf{Wait Time} & \textbf{Preemptions} \\ \hline
+    \textbf{P1} & 9 ms & 0 ms & & & \\ \hline
+    \textbf{P2} & 5 ms & 1 ms & & & \\ \hline
+    \textbf{P3} & 7 ms & 6 ms & & & \\ \hline
+    \textbf{P4} & 2 ms & 7 ms & & & \\ \hline
+    \end{tabular}
+\end{enumerate}
+\vspace{1em}
+\textbf{SOLUTION (6pts):} Half point for each of the 12 values.
+
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+ & \textbf{CPU Burst} & \textbf{Arrival} & \textbf{Turnaround Time} & \textbf{Wait Time} & \textbf{Preemptions} \\ \hline
+\textbf{P1} & 9 ms & 0 ms & 20 ms & 11 ms & 2 \\ \hline
+\textbf{P2} & 5 ms & 1 ms & 18 ms & 13 ms & 1 \\ \hline
+\textbf{P3} & 7 ms & 6 ms & 17 ms & 10 ms & 1 \\ \hline
+\textbf{P4} & 2 ms & 7 ms & 11 ms & 9 ms & 0 \\ \hline
+\end{tabular}
+\begin{Verbatim}[commandchars=\\\{\}]
+Q: P1 (time 0)
+Q: P2 (time 1)                RR (timeslice 4ms)
+Q: P1 (time 4)                |
+Q: P1 P3 (time 6)             P1 | > XXXXp    XXXXp    X.
+Q: P1 P3 P4 (time 7)          P2 | >   XXXXp  X.
+Q: P3 P4 P2 (time 8)          P3 |       >  XXXXp XXX.
+Q: P4 P2 P1 (time 12)         P4 |         >    XX.
+Q: P2 P1 P3 (time 16)         +---------------------------------> t
+Q: P1 P3 (time 18)                      1111111111222222
+Q: P3 (time 19)               01234567890123456789012345
+Q: <empty> (time 20)
+\end{Verbatim}
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)} Memory leaks and buffer overflows exist in some of the code on this exam.
+    \begin{enumerate}[label=(\alph*)]
+        \item How many bytes are dynamically allocated and not deallocated via \code{free()} throughout this exam? Only include memory directly allocated by the given code, i.e., ignore memory that is dynamically allocated by \code{printf()}, etc.
+        
+        Be sure to count all memory leaks in all running processes. And if a question asks you to re-run the code, be sure to count memory leaks for each program execution.
+        
+        Write the total number of bytes as a number (e.g., 1234).
+        
+        \textbf{SOLUTION: (2pts)} 593 bytes (no partial credit)
+        \vspace{1em}
+        
+        \item One question on this exam has code that works but causes a buffer overflow to occur. Which question has a buffer overflow?
+        
+        \textbf{SOLUTION: (1pt)} Question 2 (the \code{sprintf()} call involving variable \code{two})
+    \end{enumerate}
+    
+    \item \textbf{(1 POINT EXTRA CREDIT)} Fill in the \code{setvbuf()} call below such that \code{stderr} is changed to be fully buffered (instead of non-buffered).
+    
+    \textbf{SOLUTION: (1pt)} No partial credit
+    \begin{verbatim}
+    setvbuf( stderr, NULL, _IOFBF, 0 );
+    \end{verbatim}
+
+    \item \textbf{(1 POINT EXTRA CREDIT)} What does a return code of 11 from the \code{select()} system call indicate?
+    
+    \textbf{SOLUTION: (1pt)} There are 11 file descriptors with pending activity.
+\end{enumerate}
+
+\end{document}

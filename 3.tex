@@ -1,0 +1,646 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{fancyvrb}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{tgschola}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1em}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\qlabel}[1]{\textbf{(#1)}}
+
+\begin{document}
+
+\noindent
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}} p{0.5\textwidth} p{0.5\textwidth} r}
+\textbf{Name:} \underline{\hspace{5cm}} & \textbf{RCS ID:} \underline{\hspace{3.5cm}} & \framebox[2.5cm][l]{@rpi.edu} \\
+\end{tabular*}
+
+\begin{center}
+    {\large \textbf{$\Longrightarrow$ CSCI 4210 Operating Systems --- Exam 2 --- August 13, 2024 $\Longleftarrow$}} \\
+    \vspace{0.5em}
+    \resizebox{1.5cm}{!}{$\spadesuit \heartsuit \diamondsuit \clubsuit$} \\
+    \vspace{0.5em}
+    {\Large \textbf{SOLUTIONS (v1.0)}}
+\end{center}
+
+\section*{Overview}
+\begin{itemize}[leftmargin=*]
+    \item This is a 120-minute exam if you have extra-time accommodations, then you have either 180 minutes (50\%) or 240 minutes (100\%) and should write your start and end times at the top of this page.
+    \item Questions will not be answered except when there is a glaring mistake or ambiguity in the statement of a question; please do your best to interpret and answer each question.
+    \item There are \textbf{12} multiple choice questions and \textbf{3} short answer questions on this exam; this exam will be graded out of 50 possible points.
+    \item For all the multiple choice questions, there is only one correct answer to each question.
+    \item \textbf{Do not} detach any pages; further, anything written on the back of any pages of this exam will not be graded.
+    \item You are allowed to use one double-sided or two single-sided 8.5"x11" cribsheets.
+    \item \textbf{All work on this exam must be your own; do not copy or communicate with anyone else about this exam until the exam is graded.}
+    \item Once we have graded your exam, solutions will be posted; the grade inquiry window (in Submitty) for this exam will end at 11:59PM on Saturday, August 17.
+\end{itemize}
+
+\section*{Assumptions}
+\begin{enumerate}[label=\arabic*.]
+    \item For all the given code, assume that all necessary header files are correctly included.
+    \item Assume that all given code compiles without warnings or errors (unless otherwise noted)
+    \item Assume that all library function and system calls return successfully (unless otherwise noted)
+    \item Assume that all code runs on a 64-bit Ubuntu 20.04.6 LTS instance (unless otherwise noted)
+    \item Assume that threads initially run with a thread ID of 16; child thread IDs are then numbered sequentially as they are created starting at 32 (i.e., 32, 33, 34, etc.)
+\end{enumerate}
+
+\newpage
+\section*{Academic Integrity Confirmation}
+Please sign below to confirm that you will not copy and you will not cheat on this exam, which also means that you will not communicate with anyone under any circumstances about this exam until it is graded:
+\vspace{2em}
+
+Signature: \underline{\hspace{8cm}}
+\vspace{2em}
+
+\textbf{Any copying or collaborating with others will result in a grade of zero on this exam.}
+
+\newpage
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{(3 POINTS)} On a little endian machine, what is the terminal output of this code?
+    \begin{Verbatim}
+void main ()
+{
+    unsigned int x = 0x87654321;
+    char *c = (char*) &x;
+    printf ("0x%x\n", *c);
+}
+    \end{Verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item 0x21 <<<< CORRECT (3pts)
+        \item 0x43
+        \item 0x65
+        \item 0x87
+        \item 0x12
+        \item 0x87654321
+    \end{enumerate}
+
+    \item \textbf{(3 POINTS)} On a big endian machine, what is the terminal output of this code?
+    \begin{Verbatim}
+void main ()
+{
+    unsigned int x = 0x87654321;
+    char *c = (char*) &x;
+    printf ("0x%x\n", *c);
+}
+    \end{Verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item 0x21
+        \item 0x43
+        \item 0x65
+        \item 0x87 <<<< CORRECT (3pts)
+        \item 0x12
+        \item 0x87654321
+    \end{enumerate}
+    
+    \item \textbf{(3 POINTS)} Which IP address represents the computer itself?
+    \begin{enumerate}[label=(\alph*)]
+        \item 1.1.1.1
+        \item 8.8.8.8
+        \item 127.0.0.0
+        \item 127.0.0.1 <<<< CORRECT (3pts)
+        \item 255.255.255.255
+        \item 0.0.0.0
+    \end{enumerate}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)}
+    \begin{Verbatim}[commandchars=\\\{\}]
+#define BUFFER_SIZE 5
+
+int buffer[BUFFER_SIZE];
+int count = 0;
+
+sem_t empty;
+sem_t full;
+pthread_mutex_t mutex;
+
+void *producer(void *arg) {
+    int i;
+    for (i = 0; i < 10; i++) {
+        sem_wait(&empty);
+        pthread_mutex_lock(&mutex);
+        
+        buffer[count++] = i;
+        printf("Produced: %d\n", i);
+        
+        pthread_mutex_unlock(&mutex);
+        sem_post(&full);
+    }
+    return NULL;
+}
+
+void *consumer(void *arg) {
+    int i;
+    for (i = 0; i < 10; i++) {
+        sem_wait(&full);
+        pthread_mutex_lock(&mutex);
+        
+        int item = buffer[--count];
+        printf("Consumed: %d\n", item);
+        
+        pthread_mutex_unlock(&mutex);
+        sem_post(&empty);
+    }
+    return NULL;
+}
+
+int main() {
+    pthread_t prod, cons;
+    
+    sem_init(&empty, 0, BUFFER_SIZE);
+    sem_init(&full, 0, 0);
+    pthread_mutex_init(&mutex, NULL);
+    \end{Verbatim}
+    \newpage
+    \begin{Verbatim}[commandchars=\\\{\}]
+    pthread_create(&prod, NULL, producer, NULL);
+    pthread_create(&cons, NULL, consumer, NULL);
+
+    pthread_join(prod, NULL);
+    pthread_join(cons, NULL);
+
+    sem_destroy(&empty);
+    sem_destroy(&full);
+    pthread_mutex_destroy(&mutex);
+
+    return 0;
+}
+    \end{Verbatim}
+    Which of the following statements about the above code is correct?
+    \begin{enumerate}[label=(\alph*)]
+        \item The code will definitely produce a deadlock because the producer and consumer threads will both wait indefinitely for the semaphores.
+        \item The code may cause a race condition if multiple producers or multiple consumers are added because the mutex is not used properly.
+        \item The code may cause a race condition when there is only one producer and one consumer.
+        \item The code will cause a buffer overflow if the producer tries to add more items than the buffer can hold.
+        \item The code will cause data loss when one producer overwrites the data produced by another producer.
+        \item The code correctly implements the producer-consumer problem using semaphores and mutexes, ensuring that the buffer does not overflow and that no race conditions occur. <<<< CORRECT (3pts)
+    \end{enumerate}
+\end{enumerate}
+    
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)}
+    \begin{Verbatim}[commandchars=\\\{\}]
+#define BUFFER_SIZE 5
+int buffer[BUFFER_SIZE];
+int count = 0; // Number of items in the buffer
+pthread_mutex_t mutex;
+pthread_cond_t cond;
+
+void *producer(void *arg) {
+    int item;
+    while (1) {
+        item = rand() % 100; // Produce a random item
+        pthread_mutex_lock(&mutex);
+        
+        while (count == BUFFER_SIZE) {
+            printf("Producer waiting, buffer full.\n");
+            pthread_cond_wait(&cond, &mutex);
+        }
+        
+        buffer[count++] = item;
+        printf("Produced %d, count = %d\n", item, count);
+        
+        pthread_cond_signal(&cond);
+        pthread_mutex_unlock(&mutex);
+    }
+}
+
+void *consumer(void *arg) {
+    int item;
+    while (1) {
+        pthread_mutex_lock(&mutex);
+        
+        while (count == 0) {
+            printf("Consumer waiting, buffer empty.\n");
+            pthread_cond_wait(&cond, &mutex);
+        }
+        
+        item = buffer[--count];
+        printf("Consumed %d, count = %d\n", item, count);
+        
+        pthread_cond_signal(&cond);
+        pthread_mutex_unlock(&mutex);
+    }
+}
+
+int main() {
+    pthread_t prod, cons;
+    \end{Verbatim}
+\newpage
+    \begin{Verbatim}[commandchars=\\\{\}]
+    pthread_mutex_init(&mutex, NULL);
+    pthread_cond_init(&cond, NULL);
+
+    pthread_create(&prod, NULL, producer, NULL);
+    pthread_create(&cons, NULL, consumer, NULL);
+
+    pthread_join(prod, NULL);
+    pthread_join(cons, NULL);
+
+    pthread_mutex_destroy(&mutex);
+    pthread_cond_destroy(&cond);
+
+    return 0;
+}
+    \end{Verbatim}
+    Which of the following statements about the above code is correct?
+    \begin{enumerate}[label=(\alph*)]
+        \item The code may cause a race condition if multiple producers or multiple consumers are added because the mutex is not used properly.
+        \item The code will cause a buffer overflow if the producer tries to add more items than the buffer can hold.
+        \item The code correctly implements the producer-consumer problem using condition variables and mutexes, ensuring that the buffer does not overflow, no race conditions occur, and the program will run to completion smoothly.
+        \item If the buffer is full and the producer signals another producer, or if the buffer is empty and the consumer signals another consumer, all threads might go to sleep. <<<< CORRECT (3pts)
+        \item The code guarantees that producers will only wake up producers, and consumers will only wake up consumers.
+        \item The code guarantees that producers will only wake up consumers, and consumers will only wake up producers.
+    \end{enumerate}
+
+    \item \textbf{(3 POINTS)} what is the terminal output of this code?
+    \begin{Verbatim}[commandchars=\\\{\}]
+#define NUM_PIPES 5
+int main() {
+    int pipes[NUM_PIPES][2];
+    fd_set readfds;
+    int retval;
+
+    for (int i = 0; i < NUM_PIPES; ++i) {
+        if (pipe(pipes[i]) == -1) {
+            perror("pipe()");
+            return 1;
+        }
+    \end{Verbatim}
+    \newpage
+    \begin{Verbatim}[commandchars=\\\{\}]
+    }
+    
+    fcntl(pipes[2][1], F_SETFL, O_NONBLOCK);
+    write(pipes[2][1], "Test", 4);
+    
+    FD_ZERO(&readfds);
+    for (int i = 0; i < NUM_PIPES; ++i) {
+        FD_SET(pipes[i][0], &readfds);
+    }
+    
+    retval = select(pipes[NUM_PIPES-1][0] + 1, &readfds, NULL, NULL, NULL);
+    
+    if (retval == -1) {
+        perror("select()");
+    } else if (retval) {
+        for (int i = 0; i < NUM_PIPES; ++i) {
+            if (FD_ISSET(pipes[i][0], &readfds)) {
+                char buffer[20];
+                ssize_t bytesRead = read(pipes[i][0], buffer, sizeof(buffer) - 1);
+                if (bytesRead > 0) {
+                    buffer[bytesRead] = '\0'; // Null-terminate the buffer
+                    printf("Data from pipe %d: %s\n", i, buffer);
+                }
+            }
+        }
+    } else {
+        printf("No data is available\n");
+    }
+    
+    for (int i = 0; i < NUM_PIPES; ++i) {
+        close(pipes[i][0]);
+        close(pipes[i][1]);
+    }
+    
+    return 0;
+}
+    \end{Verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item Data from pipe 1: Test
+        \item Data from pipe 2: Test <<<< CORRECT (3pts)
+        \item Data from pipe 3: Test
+        \item Data from pipe 4: Test
+        \item Data from pipe 5: Test
+        \item No data is available
+    \end{enumerate}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)} Assume that a TCP server is listening on port 8080, and the TCP server's IP address is 192.168.0.1. When running the following C program, what will happen? (Assume the connection will be established successfully.) Circle the best answer.
+    \begin{Verbatim}
+void main()
+{
+    struct sockaddr_in server;
+    int sockfd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    memset(&server, '\0', sizeof(struct sockaddr_in));
+    server.sin_family = AF_INET;
+    server.sin_addr.s_addr = inet_addr("192.168.0.1");
+    server.sin_port = htons(8080);
+    connect(sockfd, (struct sockaddr*) &server, 
+            sizeof(struct sockaddr_in));
+    char *data = "Why not change the world?";
+    dup2(sockfd, 1);
+    printf("%s\n", data);
+}
+    \end{Verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item The message “Why not change the world?” will be sent to the TCP server. <<<< CORRECT (3pts)
+        \item The TCP server will send the message "Why not change the world?" to this computer.
+        \item This program will print the message "Why not change the world?" to its terminal.
+        \item This program will print the message "Why not change the world?" to its terminal first, and then send this same message to the TCP server.
+        \item This program will send the message “Why not change the world?" to the TCP server first, and then print this same message to its terminal.
+        \item This program will create two children threads, one thread sends the message “Why not change the world?" to the TCP server, and the other thread prints this same message to its terminal.
+    \end{enumerate}
+\end{enumerate}
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)} Consider the C code below. Examine the following C program fragment. How many \textbf{new} processes are created by the following code?
+    \begin{verbatim}
+/* process A */
+/* ... */
+fork();
+fork();
+fork();
+fork();
+/* ... */
+    \end{verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item 4 new processes
+        \item 15 new processes <<<< CORRECT (3pts)
+        \item 8 new processes
+        \item 7 new processes
+        \item 31 new processes
+        \item 16 new processes
+    \end{enumerate}
+\end{enumerate}
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)} what is the terminal output of this code?
+    \begin{Verbatim}
+int main() {
+    int sockfd = 0;
+    
+    sockfd = socket(AF_INET, SOCK_STREAM, 0);
+    if (sockfd < 0) {
+        perror("ERROR opening socket");
+        exit(1);
+    }
+    
+    printf("sockfd is %d\n", sockfd);
+    close(sockfd);
+    return 0;
+}
+    \end{Verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item sockfd is 0
+        \item sockfd is 1
+        \item sockfd is 2
+        \item sockfd is 3 <<<< CORRECT (3pts)
+        \item sockfd is 4
+        \item sockfd is -1
+    \end{enumerate}
+\end{enumerate}
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)} When running the following program, if the user presses Ctrl-C, what message will be printed to the terminal?
+    \begin{Verbatim}
+void signal_handler( int sig )
+{
+    if ( sig == SIGINT )
+    {
+        printf( "Good night Paris!\n" );
+    }
+    else if ( sig == SIGTERM )
+    {
+        printf( "Sorry, I'm not shutting down.\n" );
+    }
+    else if ( sig == SIGUSR1 )
+    {
+        printf( "Okay...reloading my config file....\n" );
+    }
+}
+
+int main()
+{
+    int number;
+    signal( SIGINT, SIG_IGN );
+    signal( SIGTERM, SIG_IGN );
+    signal( SIGINT, signal_handler );
+    signal( SIGTERM, signal_handler );
+    signal( SIGUSR1, signal_handler );
+    printf( "How many 3-pointers did Stephen Curry hit in the Olympic final?\n" );
+    scanf( "%d", &number );
+    if (number == 8){
+        printf("That's correct!\n");
+    }else{
+        printf("That's wrong!\n");
+    }
+    signal( SIGINT, SIG_DFL );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item Good night Paris! <<<< CORRECT (3pts)
+        \item 8
+        \item Sorry, I'm not shutting down.
+        \item Okay...reloading my config file....
+        \item That's correct!
+        \item That's wrong!
+    \end{enumerate}
+\end{enumerate}
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)}
+    \begin{Verbatim}
+int main(int argc, char *argv[]) {
+    printf("%p\n", malloc(100e6));
+    int x = 3;
+    printf("%p\n", &x);
+    return x;
+}
+    \end{Verbatim}
+    Assume that when running the above program, it prints the following to the terminal output:
+    \begin{Verbatim}
+0x7fd391c41010
+0x7ffe32ef04e4
+    \end{Verbatim}
+    Which of the following statement is correct?
+    \begin{enumerate}[label=(\alph*)]
+        \item The address 0x7fd391c41010 is on the heap and the address 0x7ffe32ef04e4 is on the stack, and both are virtual addresses. <<<< CORRECT (3pts)
+        \item The address 0x7fd391c41010 is on the heap and the address 0x7ffe32ef04e4 is on the stack, and both are physical addresses.
+        \item The address 0x7fd391c41010 is on the stack and the address 0x7ffe32ef04e4 is on the heap, and both are virtual addresses.
+        \item The address 0x7fd391c41010 is on the stack and the address 0x7ffe32ef04e4 is on the heap, and both are physical addresses.
+        \item The address 0x7fd391c41010 is on the heap and it is a virtual address, and the address 0x7ffe32ef04e4 is on the stack and it is a physical addresses.
+        \item The address 0x7fd391c41010 is on the stack and it is a virtual address, and the address 0x7ffe32ef04e4 is on the heap and it is a physical addresses.
+    \end{enumerate}
+\end{enumerate}
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(3 POINTS)} Given the code snippet below what is the maximum number of threads that can simultaneously enter the code protected by the semaphore.
+    \begin{Verbatim}
+sem_t s;
+void *threadStuff (void *d)
+{
+    sem_wait(&s);
+    /* code */
+    sem_post(&s);
+}
+
+void main()
+{
+    thread_t thread1, thread2, thread3, thread4;
+    sem_init(&s, 0, 2);
+    pthread_create(&thread1, NULL, threadStuff, NULL);
+    pthread_create(&thread2, NULL, threadStuff, NULL);
+    pthread_create(&thread3, NULL, threadStuff, NULL);
+    pthread_create(&thread4, NULL, threadStuff, NULL);
+    pthread_join(thread1, NULL);
+    pthread_join(thread2, NULL);
+    pthread_join(thread3, NULL);
+    pthread_join(thread4, NULL);
+    sem_destroy(&s);
+}
+    \end{Verbatim}
+    \begin{enumerate}[label=(\alph*)]
+        \item 0
+        \item 1
+        \item 2 <<<< CORRECT (3pts)
+        \item 3
+        \item 4
+        \item 8
+    \end{enumerate}
+\end{enumerate}
+
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(4 POINTS)} Assume that initially there is no shared memory segment with key 6666. Also assume that local file \texttt{q13.txt} contains \texttt{"-ZYXKevinWVUTDurantSRQPON\#mlkjihgfedcba-\\n"}; review the given C code, then answer the questions below.
+    \begin{Verbatim}[commandchars=\\\{\}]
+int main()
+{
+    key_t key = 6666;
+    int shmid = shmget( key, 66, IPC_CREAT | 0666 );
+    char * string = shmat( shmid, NULL, 0 );
+    pid_t pid = fork();
+    if ( pid > 0 ) waitpid( pid, NULL, 0 );
+    int fd = open( "q13.txt", O_RDONLY );
+    char * buffer = calloc( 66, sizeof( char ) );
+    read( fd, buffer, 9 );
+    if ( pid == 0 ) strcpy( string, buffer + 4 );
+    fprintf( stderr, "<%s>", string );
+    
+    read( fd, buffer, 10 );
+    if ( pid == 0 ) strcpy( string+5, buffer + 4 );
+    fprintf( stderr, "<%s>", string+5 );
+    close( fd );
+    shmdt( string );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    \qlabel{a} what is the \textbf{exact} terminal output of this code?
+\end{enumerate}
+\newpage
+\textbf{SOLUTION TO QUESTION 13:}
+
+\qlabel{a} what is the \textbf{exact} terminal output of this code?
+
+\textbf{SOLUTION (4pts):} Given the \code{waitpid()} call, no interleaving occurs.
+Output is:
+\begin{Verbatim}
+<Kevin><Durant><KevinDurant><Durant>
+\end{Verbatim}
+\begin{itemize}[label={}]
+    \item [{[0.5pt]}] first \verb|<| and \verb|>| characters
+    \item [{[0.5pt]}] first "Kevin"
+    \item [{[0.5pt]}] second \verb|<| and \verb|>| characters
+    \item [{[0.5pt]}] second "Durant"
+    \item [{[0.5pt]}] first \verb|<| and \verb|>| characters
+    \item [{[0.5pt]}] first "KevinDurant"
+    \item [{[0.5pt]}] second \verb|<| and \verb|>| characters
+    \item [{[0.5pt]}] second "Durant"
+\end{itemize}
+\begin{itemize}[label={}]
+    \item [{[-2pts]}] subtract 2pts if answer includes interleaving output
+    \item [{[-1pt]}] subtract 1pt for each incorrect or out-of-order substring
+\end{itemize}
+{[do not subtract points below 0]}
+\vspace{2em}
+
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(6 POINTS)} Suppose we have a computer system with a 10-bit virtual address, 9-bit physical address and a page size of 64 bytes.
+    \begin{enumerate}[label=(\alph*)]
+        \item What is the size of a page frame?
+        
+        64 bytes. it's the same as the page size.
+        \vspace{1em}
+        
+        \item How many page frames are there in the physical address?
+        
+        8 page frames.
+        \vspace{1em}
+        
+        \item How many pages are there in the virtual address space?
+        
+        16 pages.
+    \end{enumerate}
+\end{enumerate}
+\newpage
+\begin{enumerate}[label=\arabic*., resume]
+    \item \textbf{(4 POINTS)} Consider the C code below. Assume that \texttt{EIGHT} is defined as 8 and that this code has just started running.
+    \begin{Verbatim}[commandchars=\\\{\}]
+int main()
+{
+    char * buffer = calloc( EIGHT - 1, sizeof( char ) );
+    int sd = socket( PF_INET, SOCK_STREAM, 0 );
+    struct sockaddr_in server;
+    server.sin_family = PF_INET;
+    server.sin_addr.s_addr = htonl( INADDR_ANY );
+    server.sin_port = htons( 8888 );
+    bind( sd, (struct sockaddr *)&server, sizeof( server ) );
+    listen( sd, 8 );
+    struct sockaddr_in client;
+    int i, n, len = sizeof( client );
+    int newsd = accept( sd, (struct sockaddr *)&client, (socklen_t *)&len );
+    fprintf( stderr, ":-" );
+    do
+    {
+        n = recv( newsd, buffer, EIGHT - 1, 0 );
+        fprintf( stderr, "(" );
+        for ( i = 0; i < n; i++ ) fprintf( stderr, "%c", *(buffer + i) );
+        fprintf( stderr, ")" );
+    }
+    while ( n > 0 );
+    fprintf( stderr, "-:" );
+    return EXIT_SUCCESS;
+}
+    \end{Verbatim}
+    \qlabel{a} What is the \textbf{exact} terminal output of this code if a client connects via TCP, calls the function \code{send()} twice, and then closes the connection? Assume the first \code{send()} call sends the string \texttt{"StephenCurry--"} and then the second \code{send()} call sends the string \texttt{"AnthonyEdwards"}. Assume the server code successfully reads all data in at least two corresponding \code{recv()} calls.
+\end{enumerate}
+
+\newpage
+\textbf{SOLUTION TO QUESTION 15:}
+
+\qlabel{a} What is the \textbf{exact} terminal output of this code if a client connects via TCP and sends the string \texttt{"StephenCurry--"} via a single \code{send()} call and then a few hours later sends the string \texttt{"AnthonyEdwards"} via a second \code{send()} call? Assume the server code successfully reads all data in at least two corresponding \code{recv()} calls.
+
+\textbf{SOLUTION (4pts):}
+\begin{verbatim}
+:-(Stephen)(Curry--)(Anthony)(Edwards)()-:
+\end{verbatim}
+\begin{itemize}[label={}]
+    \item [{[0.5pt]}] \texttt{:-}
+    \item [{[0.5pt]}] \texttt{(Stephen)}
+    \item [{[0.5pt]}] \texttt{(Curry--)}
+    \item [{[0.5pt]}] \texttt{(Anthony)}
+    \item [{[0.5pt]}] \texttt{(Edwards)}
+    \item [{[0.5pt]}] \texttt{()}
+    \item [{[0.5pt]}] \texttt{-:}
+    \item [{[0.5pt]}] no newline \verb|'\n'| characters are printed
+\end{itemize}
+\begin{itemize}[label={}]
+    \item [{[-1pt for each incorrect or out-of-order substring, max of -3pts]}]
+\end{itemize}
+
+\newpage
+\textbf{SOLUTION: (1pt)} There are 11 file descriptors with pending activity.
+
+\end{document}

@@ -1,0 +1,554 @@
+\documentclass[8pt,a4paper]{extarticle}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage[left=0.18in, right=0.18in, top=0.18in, bottom=0.18in]{geometry}
+\usepackage{multicol}
+\usepackage{xcolor}
+\usepackage{soul}
+\usepackage{graphicx}
+\usepackage{underscore}
+\usepackage{enumitem}
+% tighten list spacing globally
+\setlist{nosep, topsep=1pt, partopsep=1pt, parsep=1pt}
+
+% Force a true 6pt base font for the entire document
+\AtBeginDocument{\fontsize{6}{7.2}\selectfont}
+
+\setlength{\columnsep}{0.8em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.2em}
+\linespread{0.9}
+
+\definecolor{sectioncolor}{rgb}{0.1, 0.1, 0.5}
+\newcommand{\sectionheading}[1]{%
+    \vspace{0.1em}%
+    {\color{sectioncolor}\bfseries\ttfamily\MakeUppercase{#1}}%
+    \vspace{0.05em}\hrule\vspace{0.1em}%
+}
+
+\newcommand{\subsectionheading}[1]{%
+    \vspace{0.1em}%
+    {\color{sectioncolor}\bfseries\ttfamily #1}%
+    \vspace{0.1em}%
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\codb}[1]{\texttt{\textbf{#1}}}
+
+\begin{document}
+\begin{multicols}{2}
+
+\sectionheading{Processes \& Signals}
+\subsectionheading{Process Creation \& Management}
+\code{pid\_t fork(void)}: Creates a child process.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Returns}: \textbf{0} in child, \textbf{child's PID} in parent, \textbf{-1} on error.
+    \item Child gets a copy of parent's address space (CoW), file descriptors, etc.
+    \item With \code{n} calls to \code{fork()}, \code{2\textasciicircum n - 1} new processes are created, for a total of \code{2\textasciicircum n} processes. E.g., 4 forks create 15 new processes.
+\end{itemize}
+\code{pid\_t waitpid(pid\_t pid, int *status, int options)}: Waits for a process to change state.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{pid > 0}: Wait for specific child PID.
+    \item \code{pid == -1}: Wait for any child.
+    \item \code{status}: Stores exit status.
+    \item \code{options}: \code{0} for blocking wait. \code{WNOHANG} for non-blocking.
+    \item Using \code{waitpid} before parent proceeds prevents interleaving of parent/child execution.
+\end{itemize}
+\code{int execve(const char *path, char *const argv[], char *const envp[])}: Replaces current process image with a new one.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item Does not return on success. Code, data, heap, stack are replaced.
+    \item PID remains the same. Open file descriptors are kept.
+    \item Attached shared memory segments are detached.
+\end{itemize}
+\subsectionheading{Signals}
+\code{signal(int signum, handler_t handler)}: Sets disposition for a signal.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \codb{signum}: Signal number (e.g., \code{SIGINT}, \code{SIGTERM}, \code{SIGUSR1}).
+    \item \codb{handler}:
+        \begin{itemize}\itemsep0pt \parskip0pt
+            \item \code{SIG_DFL}: Default action (often terminate).
+            \item \code{SIG_IGN}: Ignore the signal.
+            \item \textit{A function pointer}: Custom handler \code{void my_handler(int sig)}.
+        \end{itemize}
+    \item \code{Ctrl-C} sends \code{SIGINT}. \code{kill <pid>} sends \code{SIGTERM}.
+    \item Later \code{signal()} calls for the same signal override earlier ones.
+\end{itemize}
+\subsectionheading{Memory Layout \& Allocation}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Stack}: Local variables, function call frames. Grows downwards. High memory addresses (e.g., \code{0x7ffe...}).
+    \item \textbf{Heap}: Dynamic memory. Grows upwards. Lower memory addresses (e.g., \code{0x7fd...}).
+    \item Pointers from programs are \textbf{virtual addresses}.
+\end{itemize}
+\code{void* malloc(size_t size)}: Allocates \code{size} bytes. Uninitialized.
+\code{void* calloc(size_t nmemb, size_t size)}: Allocates \code{nmemb * size} bytes. Zero-initialized.
+\code{void* realloc(void* ptr, size_t size)}: Resizes block at \code{ptr} to \code{size}. May move block. Data up to min(old, new) size is preserved.
+\code{void free(void* ptr)}: Deallocates memory block.
+\textbf{Memory Leaks}: Forgetting to \code{free()} dynamically allocated memory. Count all \code{malloc/calloc/realloc} calls not matched by a \code{free}.
+\textbf{Buffer Overflow}: Writing past the allocated boundary. E.g., \code{sprintf(buf, ...)} where the string is larger than \code{buf}.
+
+\textbf{Pointer/String Traps}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{*(ptr + i)} is equivalent to \code{ptr[i]}.
+    \item \code{strcpy(dest, src)} and \code{strcat(dest, src)}: no bounds checks; dangerous if dest is too small.
+    \item \code{sprintf(buf, ...)}: may overflow; prefer \code{snprintf()} with explicit bounds.
+\end{itemize}
+
+\subsectionheading{Heap Byte Counting (Mental Ledger)}
+Track \code{total_bytes} line-by-line.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{malloc(N)}: \code{total += N}
+    \item \code{calloc(N,S)}: \code{total += N * S}
+    \item \code{realloc(p, new)}: \code{total = total - old\_size\_of\_p + new}
+    \item \code{free(p)}: \code{total -= size\_of\_p}
+    \item \textbf{Leaks}: Unreachable memory (e.g., pointer overwritten before \code{free}) \textbf{still counts} as allocated.
+    \item \textbf{\code{fork()}}: Child starts with an identical heap byte count as the parent at that moment. Their heaps then become independent.
+\end{itemize}
+
+\sectionheading{Threads (\texttt{<pthread.h>})}
+Compile with \codb{-lpthread}.
+\subsectionheading{Thread Creation \& Management}
+\code{int pthread_create(pthread_t *tid, const pthread_attr_t *attr, void *(*start)(void *), void *arg)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \codb{tid}: Pointer to store new thread's ID.
+    \item \codb{attr}: Attributes (\code{NULL} for default).
+    \item \codb{start}: Function the thread will execute. Must have signature \code{void* func(void*)}.
+    \item \codb{arg}: Argument passed to the start function. Pass by reference for structs/arrays. Beware of race conditions if you modify the pointed-to data in the main thread after creation.
+    \item \textbf{Return}: 0 on success; error number on failure. Not the same as the thread's return obtained via \code{pthread_join()}.
+\end{itemize}
+\code{int pthread_join(pthread_t tid, void **retval)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item Blocks calling thread until thread \code{tid} terminates.
+    \item \codb{retval}: Pointer to a pointer, captures the return value from the joined thread's function.
+\end{itemize}
+\code{void pthread_exit(void *retval)}: Terminates the calling thread, returning \code{retval}.
+\code{int pthread_detach(pthread_t tid)}: Marks thread as detached. Its resources are automatically reclaimed on termination. Cannot be joined.
+\code{pthread_t pthread_self(void)}: Returns the ID of the calling thread.
+\textbf{Default TIDs}: Main thread often ID 16, children start at 32, 33, ... (exam specific).
+
+\sectionheading{Synchronization}
+\subsectionheading{Mutexes (Mutual Exclusion)}
+Ensures only one thread can enter a critical section at a time.
+\code{pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;} (static init)
+\code{pthread_mutex_init(pthread_mutex_t *m, attr);}
+\code{pthread_mutex_destroy(pthread_mutex_t *m);}
+\code{pthread_mutex_lock(pthread_mutex_t *m);} (blocks if locked)
+\code{pthread_mutex_unlock(pthread_mutex_t *m);}
+\textbf{Pattern}:
+\code{lock(\&m); /* critical section */ unlock(\&m);}
+\textbf{Deadlock}: Thread A locks M1, waits for M2. Thread B locks M2, waits for M1. Avoid by always locking in the same order.
+
+\textbf{4 Deadlock Conditions}: All must hold.
+1. \textbf{Mutual Exclusion}: Resource is non-sharable.
+2. \textbf{Hold and Wait}: Process holds a resource while waiting for another.
+3. \textbf{No Preemption}: Resource only released voluntarily.
+4. \textbf{Circular Wait}: A cycle of processes waiting for each other.
+
+\subsectionheading{Semaphores (\texttt{<semaphore.h>})}
+A counter used for controlling access to resources.
+\code{sem_init(sem_t *sem, int pshared, unsigned int value)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \codb{pshared}: 0 for threads, 1 for processes.
+    \item \codb{value}: Initial value of the semaphore.
+\end{itemize}
+\code{sem_wait(sem_t *sem)}: Decrements semaphore. If value is 0, blocks until it becomes > 0. (P operation)
+\code{sem_post(sem_t *sem)}: Increments semaphore. May unblock a waiting thread. (V operation)
+\code{sem_destroy(sem_t *sem);}
+\textbf{Binary Semaphore} (\code{value=1}): Acts like a mutex.
+\textbf{Counting Semaphore} (\code{value=N}): Allows up to \code{N} threads in a critical section.
+\textbf{Producer-Consumer (Semaphores)}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{sem_t empty, full;} \code{pthread_mutex_t mutex;}
+    \item \code{sem_init(\&empty, 0, BUFFER_SIZE);}
+    \item \code{sem_init(\&full, 0, 0);}
+    \item \textbf{Producer}: \code{sem_wait(\&empty); lock(\&m); ...produce...; unlock(\&m); sem_post(\&full);}
+    \item \textbf{Consumer}: \code{sem_wait(\&full); lock(\&m); ...consume...; unlock(\&m); sem_post(\&empty);}
+\end{itemize}
+
+\subsectionheading{Condition Variables}
+Wait for a specific condition to become true. Always used with a mutex.
+\code{pthread_cond_t c = PTHREAD_COND_INITIALIZER;}
+\code{pthread_cond_init(pthread_cond_t *c, attr);}
+\code{pthread_cond_destroy(pthread_cond_t *c);}
+\code{pthread_cond_wait(pthread_cond_t *c, pthread_mutex_t *m)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item Atomically unlocks mutex \code{m} and waits.
+    \item On wakeup, it re-locks mutex \code{m} before returning.
+\end{itemize}
+\code{pthread_cond_signal(pthread_cond_t *c)}: Wakes up \textit{at least one} waiting thread.
+\code{pthread_cond_broadcast(pthread_cond_t *c)}: Wakes up \textit{all} waiting threads.
+\textbf{CRITICAL Pattern (Spurious Wakeups)}:
+\begin{verbatim}
+pthread_mutex_lock(&m);
+while ( !condition_is_true ) {
+    pthread_cond_wait(&c, &m);
+}
+/* modify shared data */
+pthread_mutex_unlock(&m);
+\end{verbatim}
+Must use \codb{while}, not \codb{if}, to handle spurious wakeups and cases where another thread grabs the lock first.
+\textbf{Problem with \code{signal}}: If a producer signals and another producer wakes up, it will see the buffer is full and go back to sleep. A waiting consumer is never woken. This can lead to deadlock/starvation. \code{broadcast} is safer but less efficient.
+
+\sectionheading{IPC: Shared Memory}
+\code{key_t key = 6666;} (An agreed-upon key)
+\code{int shmget(key_t key, size_t size, int flags)}: Get a shared memory segment ID.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \codb{flags}: \code{IPC_CREAT | 0666} to create if it doesn't exist with permissions.
+    \item Returns shmid on success, -1 on error.
+    \item Segment persists until explicitly removed or system reboot.
+\end{itemize}
+\code{void *shmat(int shmid, const void *addr, int flags)}: Attach segment to address space.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \codb{addr}: \code{NULL} lets system choose address.
+    \item Returns pointer to shared memory on success, \code{(void*)-1} on error.
+\end{itemize}
+\code{int shmdt(const void *addr)}: Detach segment from address space.
+\code{int shmctl(int shmid, int cmd, struct shmid_ds *buf)}: Control segment.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \codb{cmd}: \code{IPC_RMID} marks segment for destruction. It's destroyed after the last process detaches.
+\end{itemize}
+\textbf{Behavior}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item After \code{fork()}, child inherits attached segments.
+    \item After \code{execve()}, all segments are detached.
+    \item Data written by one process is immediately visible to all other attached processes. Requires synchronization (e.g., semaphores, or flags within the shared memory itself).
+\end{itemize}
+
+\sectionheading{IPC: Pipes}
+\code{int pipe(int pipefd[2])}: Creates a unidirectional pipe.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \codb{pipefd[0]}: read end.
+    \item \codb{pipefd[1]}: write end.
+\end{itemize}
+\textbf{Pattern with \code{fork()}}
+\begin{verbatim}
+pipe(p);
+if (fork() == 0) { // Child
+    close(p[0]); // Close unused read end
+    write(p[1], ...);
+    close(p[1]);
+} else { // Parent
+    close(p[1]); // Close unused write end
+    read(p[0], ...);
+    close(p[0]);
+}
+\end{verbatim}
+Reading from an empty pipe blocks until data is written or all write ends are closed.
+
+\sectionheading{CPU Scheduling}
+\textbf{Metrics}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Turnaround Time} = Completion Time - Arrival Time
+    \item \textbf{Wait Time} = Turnaround Time - CPU Burst Time
+    \item \textbf{Preemption}: Process is forced off CPU before its burst is complete.
+\end{itemize}
+\textbf{Algorithms}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{FCFS} (First-Come, First-Served): Non-preemptive. Simple queue.
+    \item \textbf{SJF} (Shortest Job First): Non-preemptive. Picks shortest burst from ready queue.
+    \item \textbf{SRT} (Shortest Remaining Time): Preemptive SJF. If a new process arrives with a shorter burst than the \textit{remaining} time of the current process, it preempts.
+    \item \textbf{RR} (Round Robin): Preemptive. Each process runs for a time slice (quantum). If not finished, it's preempted and moved to the back of the ready queue.
+\end{itemize}
+\textbf{RR Example (Timeslice=4)}
+Arrival: P1(0,9), P2(1,5), P3(6,7)
+Ready Queue (Q):
+t=0: P1 starts. Q:[]
+t=1: P2 arrives. Q:[P2]
+t=4: P1 preempted (rem=5). Q:[P2,P1]
+t=4: P2 starts. Q:[P1]
+t=6: P3 arrives. Q:[P1,P3]
+t=8: P2 preempted (rem=1). Q:[P1,P3,P2]
+...and so on.
+\textbf{Tie-breaking}: Use lowest PID if arrival times or burst times are equal.
+\textbf{Preemption Count}: Don't count preemption if ready queue is empty.
+
+\textbf{RR Variant}: Some problems add the preempted process to the \textbf{front} of the ready queue (switch with next). Read the rule carefully; results differ.
+
+\sectionheading{Virtual Memory Concepts}
+Given: Virtual Address Size (VAS), Physical Address Size (PAS), Page Size (PS).
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Page Frame Size} = Page Size.
+    \item \textbf{Offset Bits} = \code{log2(Page Size)}. E.g., PS=64B -> \code{log2(64)} = 6 bits.
+    \item \textbf{Virtual Pages} = \code{2\textasciicircum (VAS_bits - Offset_bits)}. Total virtual address space / Page Size.
+    \item \textbf{Physical Frames} = \code{2\textasciicircum (PAS_bits - Offset_bits)}. Total physical memory / Frame Size.
+    \item Ex: 10-bit VA, 9-bit PA, 64-byte page.
+    \begin{itemize}\itemsep0pt \parskip0pt
+        \item Offset bits = 6.
+        \item \# Virtual Pages = \code{2\textasciicircum (10-6)} = \code{2\textasciicircum 4} = 16.
+        \item \# Physical Frames = \code{2\textasciicircum (9-6)} = \code{2\textasciicircum 3} = 8.
+    \end{itemize}
+\end{itemize}
+
+\sectionheading{File Systems}
+\subsectionheading{Disk Layout \& Allocation (Bitmap based)}
+\textbf{Components}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Superblock}: FS metadata (total blocks, block size, etc.). Usually block 0.
+    \item \textbf{Inode Bitmap}: 1 bit per inode, tracks if inode is free/used.
+    \item \textbf{Data Block Bitmap}: 1 bit per data block, tracks if block is free/used.
+    \item \textbf{Inode Table}: A region of blocks storing all inodes.
+    \item \textbf{Data Blocks}: Blocks for storing actual file data.
+\end{itemize}
+\textbf{Calculations (Ex: 4KB block, 128B inode)}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Inodes per block} = `Block Size / Inode Size`
+    \\ \code{= 4096 B / 128 B = 32}
+    \item \textbf{Max inodes tracked by bitmap} = `(Bitmap Blocks * Block Size) * 8 bits/byte`
+    \\ If bitmap is 1 block: `(1 * 4096) * 8 = 32768` inodes.
+    \item \textbf{Max data blocks tracked by bitmap} = `(Bitmap Blocks * Block Size) * 8 bits/byte`
+    \\ If bitmap is 1 block: `(1 * 4096) * 8 = 32768` data blocks.
+    \item \textbf{Max files from inode table} = `Inode Table Blocks * Inodes per block`
+    \\ If table is 100 blocks: `100 * 32 = 3200` files.
+    \item \textbf{Max files supported} = \code{min(Max inodes from bitmap, Max files from table)}.
+    \item \textbf{Data blocks available} = `Total Blocks - 1 (super) - Inode Bitmap Blocks - Inode Table Blocks - Data Block Bitmap Blocks`.
+    \\ Ex with given numbers: `1,000,000 - 1 - 1 - 100 - 1 = 999,897` data blocks.
+\end{itemize}
+
+\subsectionheading{Inode Structure \& Max File Size}
+\textbf{Structure (Ex: 10 direct, 1 single, 1 double, 1 triple)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Direct}: Pointers point directly to data blocks.
+    \item \textbf{Single Indirect}: Points to a block of pointers, which then point to data blocks.
+    \item \textbf{Double Indirect}: Points to a block of single indirect pointers.
+    \item \textbf{Triple Indirect}: Points to a block of double indirect pointers.
+\end{itemize}
+\textbf{Max File Size Calculation (Ex: 512B block, 4B ptr)}:
+\begin{enumerate}\itemsep0pt \parskip0pt
+    \item \textbf{Pointers per block (N)} = `Block Size / Pointer Size`
+    \\ `N = 512 B / 4 B = 128`
+    \item \textbf{Data from Direct ptrs}: `10 ptrs * 512 B/block` = 5 KB
+    \item \textbf{Data from Single indirect}: `N blocks * 512 B/block`
+    \\ `128 * 512 B` = 64 KB
+    \item \textbf{Data from Double indirect}: `N*N blocks * 512 B/block`
+    \\ `128\textasciicircum 2 * 512 B` = 8 MB
+    \item \textbf{Data from Triple indirect}: `N*N*N blocks * 512 B/block`
+    \\ `128\textasciicircum 3 * 512 B` = 1 GB
+    \item \textbf{Total Blocks} = `(\#Direct) + N + N\textasciicircum 2 + N\textasciicircum 3`
+    \item \textbf{Max File Size} = `Total Blocks * Block Size`
+    \\ = `(10 + 128 + 128\textasciicircum 2 + 128\textasciicircum 3) * 512` \textasciitilde{} 1.08 GB
+\end{enumerate}
+
+\subsectionheading{Offset -> Block Mapping \& Metadata Overhead (High-Yield)}
+\textbf{Goal}: Given a byte offset or a file size, determine which pointer is used and how many total blocks (including pointer blocks) are required.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{D}: number of direct pointers (e.g., 10)
+    \item \textbf{N}: pointers per block = \code{Block Size / Pointer Size} (e.g., \code{512/4 = 128})
+    \item \textbf{Block Index} = \code{floor(offset / Block Size)}
+\end{itemize}
+\textbf{Which pointer is used (by Block Index)}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Direct}: if \code{blockIndex < D}
+    \item \textbf{Single Indirect}: if \code{D <= blockIndex < D + N}. Index in single: \code{idx1 = blockIndex - D}.
+    \item \textbf{Double Indirect}: if \code{D + N <= blockIndex < D + N + N\textasciicircum 2}. Let \code{j = blockIndex - D - N}. Then
+    \\ \code{i1 = floor(j / N)} (which second-level block), \code{i2 = j \% N} (entry within that block).
+    \item \textbf{Triple Indirect}: if \code{blockIndex >= D + N + N\textasciicircum 2}. Let \code{j = blockIndex - D - N - N\textasciicircum 2}. Then
+    \\ \code{i1 = floor(j / N\textasciicircum 2)}, \code{j2 = j \% N\textasciicircum 2}, \code{i2 = floor(j2 / N)}, \code{i3 = j2 \% N}.
+\end{itemize}
+\textbf{Total blocks to store a file of size S (bytes)}:
+\begin{enumerate}\itemsep0pt \parskip0pt
+    \item \textbf{Data blocks}: \code{data = ceil(S / Block Size)}.
+    \item Add metadata (pointer) blocks by region in order:
+    \\ Direct: up to \code{D} data, metadata \code{+0}.
+    \\ Single region \code{singleData = min(max(data - D, 0), N)}: metadata \code{+= (singleData > 0 ? 1 : 0)}.
+    \\ Double region \code{doubleData = min(max(data - D - N, 0), N\textasciicircum 2)}: metadata \code{+= (doubleData > 0 ? 1 + ceil(doubleData / N) : 0)}.
+    \\ Triple region \code{tripleData = max(data - D - N - N\textasciicircum 2, 0)}: metadata \code{+= (tripleData > 0 ? 1 + ceil(tripleData / N\textasciicircum 2) + ceil(tripleData / N) : 0)}.
+    \item \textbf{Total blocks} = \code{data + metadata}.
+\end{enumerate}
+\textbf{Worked examples (Block=512B, Ptr=4B => N=128, D=10)}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{S = 70 KB}: \code{data = ceil(70*1024 / 512) = 140}. Direct=10; Single=128 (metadata \code{+1}); remaining=2 in Double (metadata \code{+2} = 1 double-root + 1 single-index). \textbf{Total blocks} = \code{140 + 3 = 143}.
+    \item \textbf{Offset = 102{,}523 B}: \code{blockIndex = floor(102523/512) = 200}. 200-10=190; 190-128=62 \(Double\). \code{j=62} => \code{i1=floor(62/128)=0}, \code{i2=62}. Use \textit{double}[0] -> \textit{single}[62] -> data block.
+\end{itemize}
+
+\sectionheading{Networking}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{TCP (Transmission Control Protocol)} & \textbf{UDP (User Datagram Protocol)} \\ \hline
+Connection-oriented & Connection-less \\
+Reliable (acks, retransmits) & Unreliable ("fire and forget") \\
+Stream-based (a continuous flow) & Datagram-based (discrete msgs) \\
+Ordered delivery & Unordered delivery \\
+Higher overhead & Lower overhead \\
+\hline
+\end{tabular}
+\textbf{TCP Stream}: Data is a stream of bytes. A single \code{send()} might require multiple \code{recv()} calls. A single \code{recv()} might get data from multiple \code{send()} calls. You must loop `recv()` until all expected data is received. \code{recv()} returns 0 when client closes connection.
+\textbf{UDP Datagrams}: Each \code{sendto()} corresponds to one \code{recvfrom()}. If buffer is too small, message is truncated.
+
+\subsectionheading{Endianness \& Marshalling}
+\textbf{Endianness}: Order of bytes in a multi-byte word.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Little Endian} (x86): Least significant byte at lowest address. \code{0x87654321} is stored as \code{21 43 65 87}. A char pointer to it reads \code{0x21}.
+    \item \textbf{Big Endian} (Network): Most significant byte at lowest address. \code{0x87654321} is stored as \code{87 65 43 21}. A char pointer reads \code{0x87}.
+\end{itemize}
+\textbf{Marshalling Functions} (\texttt{<arpa/inet.h>}): Convert between host and network byte order.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{htons()}: host to network short (16-bit)
+    \item \code{htonl()}: host to network long (32-bit)
+    \item \code{ntohs()}: network to host short (16-bit)
+    \item \code{ntohl()}: network to host long (32-bit)
+    \item Always use on port numbers and IP addresses in \code{sockaddr_in}.
+\end{itemize}
+\subsectionheading{IP Addresses}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Class A}: 1-126.x.x.x
+    \item \textbf{Class B}: 128-191.x.x.x (e.g., 171.67...)
+    \item \textbf{Class C}: 192-223.x.x.x
+    \item \textbf{Loopback}: \code{127.0.0.1}. The computer itself.
+    \item \textbf{Wildcard}: \code{INADDR_ANY} (0.0.0.0). Binds to all local network interfaces.
+    \item \code{inet_addr("1.2.3.4")}: Converts string IP to network byte order integer.
+\end{itemize}
+\subsectionheading{Socket API Flow}
+\textbf{struct sockaddr\_in}:
+\code{struct sockaddr_in s; s.sin_family = AF_INET; s.sin_port = htons(PORT); s.sin_addr.s_addr = inet_addr(IP_STR);}
+or \code{s.sin_addr.s_addr = htonl(INADDR_ANY);} for servers.
+
+\textbf{TCP Server}:
+1. \code{socket(AF_INET, SOCK_STREAM, 0)}: Create socket.
+2. \code{bind(sd, ...)}: Assign address/port to socket. Fails if port is in use.
+3. \code{listen(sd, backlog)}: Mark as passive, set connection queue size.
+4. \code{accept(sd, ...)}: Block, wait for connection, return \textbf{new} socket descriptor for communication.
+5. \code{recv(new_sd, ...)} / \code{send(new_sd, ...)}: Communicate.
+6. \code{close(new_sd)}; \code{close(sd)}.
+
+\textbf{TCP Client}:
+1. \code{socket(AF_INET, SOCK_STREAM, 0)}
+2. \code{connect(sd, ...)}: Actively connect to server.
+3. \code{send(sd, ...)} / \code{recv(sd, ...)}
+4. \code{close(sd)}
+
+\textbf{UDP (Server/Client)}:
+1. \code{socket(AF_INET, SOCK_DGRAM, 0)}
+2. \code{bind(sd, ...)}: (Server: required. Client: optional).
+3. \code{recvfrom(sd, buf, len, flags, \&client_addr, \&len)}
+4. \code{sendto(sd, buf, len, flags, \&dest_addr, len)}
+5. \code{close(sd)}
+
+\subsectionheading{Server Models}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Iterative}: One connection at a time in a loop. Simple; other clients wait during long requests.
+    \item \textbf{Process-per-connection} (\code{fork()}): Strong isolation; higher overhead; handle \code{SIGCHLD}/\code{waitpid}.
+    \item \textbf{Thread-per-connection} (\code{pthread_create()}): Lower overhead than processes; must synchronize shared state.
+    \item \textbf{Single-threaded multiplexed} (\code{select()}): Scales to many idle sockets; handle partial reads/writes; low per-connection overhead.
+\end{itemize}
+
+\subsectionheading{Socket Utilities}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{getsockname(fd, ...)}: Discover the local IP/port bound to \code{fd} (useful after binding port 0 to get ephemeral port).
+    \item \code{gethostbyname()} (legacy) / \code{getaddrinfo()} (preferred): Hostname to address resolution. Ports must be in network byte order.
+\end{itemize}
+
+\sectionheading{File I/O \& Buffering}
+\subsectionheading{File Descriptors (FDs)}
+Integers representing open files/sockets/pipes.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item 0: \code{stdin}, 1: \code{stdout}, 2: \code{stderr}.
+    \item \code{open()}, \code{socket()}, \code{pipe()}, \code{accept()} return the lowest-numbered unused FD (usually starting from 3).
+\end{itemize}
+\code{int open(const char* path, int flags, mode_t mode)}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \codb{flags}: \code{O_RDONLY}, \code{O_WRONLY}, \code{O_RDWR}, \code{O_CREAT}, \code{O_TRUNC}. Combine with \code{|}.
+    \item \codb{mode}: Permissions (e.g., \code{0644}) if \code{O_CREAT} is used.
+\end{itemize}
+\code{ssize_t read(int fd, void* buf, size_t count)}
+\code{ssize_t write(int fd, const void* buf, size_t count)}
+\code{int close(int fd)}
+\code{int dup2(int oldfd, int newfd)}: Makes \code{newfd} a copy of \code{oldfd}. If \code{newfd} was open, it's closed first.
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{dup2(sockfd, 1)} redirects \code{stdout} to a socket. Subsequent \code{printf} calls will write to the socket.
+\end{itemize}
+\textbf{I/O Redirection}: \code{close(1)} makes FD 1 available. The next \code{open/pipe/socket} will likely get FD 1. Then \code{printf} (which writes to FD 1) will go to that file/pipe/socket. \code{fprintf(stderr, ...)} still goes to terminal (FD 2).
+
+\subsectionheading{I/O Multiplexing}
+\code{int select(int nfds, fd_set *readfds, fd_set *writefds, fd_set *exceptfds, struct timeval *timeout)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item Monitors multiple FDs for readiness.
+    \item \codb{nfds}: Highest FD in any set + 1.
+    \item \codb{fd_set}: A bitmap of FDs.
+    \item \codb{timeout}: \code{NULL} to block indefinitely.
+    \item \textbf{Returns}: \# of ready FDs, 0 on timeout, -1 on error. Return value of 11 means 11 FDs are ready.
+\end{itemize}
+\textbf{Macros}:
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{FD_ZERO(\&set)}: Clear a set.
+    \item \code{FD_SET(fd, \&set)}: Add an FD to a set.
+    \item \code{FD_ISSET(fd, \&set)}: Check if an FD is ready after \code{select} returns.
+    \item \code{FD_CLR(fd, \&set)}: Remove an FD.
+\end{itemize}
+\textbf{Gotcha}: \code{select()} \emph{modifies} \code{fd\_set}s and \code{timeout}. Reinitialize all sets (and timeout) \textbf{before every call}.
+\subsectionheading{Buffering}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{stdout} is line-buffered. \code{stderr} is unbuffered.
+    \item \code{fflush(FILE* stream)}: Forces write of buffered data. \code{fflush(NULL)} flushes all output streams.
+    \item \code{setvbuf(stderr, NULL, _IOFBF, 0)}: Changes \code{stderr} to be \underline{f}ully \underline{b}uffered.
+    \item \textbf{Safer strings}: Prefer \code{snprintf()}, \code{strncat()}, \code{strncpy()} with bounds over \code{sprintf()}.
+\end{itemize}
+
+\subsectionheading{Non-blocking I/O}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{fcntl(fd, F\_SETFL, O\_NONBLOCK)}: Non-blocking mode; \code{read()/write()} may return \code{-1} with \code{errno=EAGAIN/EWOULDBLOCK}.
+    \item Combine with \code{select()} to retry only when an FD is ready.
+\end{itemize}
+
+\sectionheading{Signals (Advanced)}
+\subsectionheading{\code{sigaction} vs \code{signal}}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{int sigaction(int signum, const struct sigaction *act, struct sigaction *oldact)}
+    \item Common flags: \code{SA\_RESTART} (restart some interrupted syscalls), \code{SA\_RESETHAND}, \code{SA\_NOCLDWAIT}.
+    \item Allows setting a signal mask during handler execution (blocks listed signals while in handler).
+\end{itemize}
+\subsectionheading{Blocking/Unblocking Signals}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item Build sets: \code{sigemptyset()}, \code{sigaddset()}, \code{sigfillset()}, \code{sigdelset()}.
+    \item Install mask: \code{sigprocmask(how, \&set, \&old)} with \code{SIG\_BLOCK}, \code{SIG\_UNBLOCK}, or \code{SIG\_SETMASK}.
+    \item Use to avoid races (e.g., block a signal before installing handler, then unblock).
+\end{itemize}
+\subsectionheading{Async-signal-safety}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item In handlers, call only async-signal-safe functions (e.g., \code{write}, \code{_exit}). Avoid \code{printf}, \code{malloc}, and locking APIs.
+\end{itemize}
+\subsectionheading{\code{SIGPIPE} on Pipes/Sockets}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item Writing to a pipe/socket with no readers raises \code{SIGPIPE} (default: terminate) and \code{write()} returns \code{-1} with \code{EPIPE}.
+    \item Options: ignore \code{SIGPIPE}, or for sockets use \code{send(..., MSG\_NOSIGNAL)}.
+\end{itemize}
+
+\sectionheading{Process Exit Status}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{int status; pid\_t w = waitpid(pid, \&status, options);} Decoding \code{status}:
+    \item \code{WIFEXITED(status)} / \code{WEXITSTATUS(status)}
+    \item \code{WIFSIGNALED(status)} / \code{WTERMSIG(status)}
+    \item \code{WIFSTOPPED(status)} / \code{WSTOPSIG(status)}, \code{WIFCONTINUED(status)}
+    \item \code{WNOHANG}: returns \code{0} if no child changed state.
+    \item \textbf{Zombies vs Orphans}: Unreaped exited children become \textbf{zombies} until \code{wait()/waitpid()}. If parent exits first, children become \textbf{orphans} adopted by \code{init/systemd}. Using \code{SIG\_IGN} for \code{SIGCHLD} or \code{SA\_NOCLDWAIT} can auto-reap on Linux.
+\end{itemize}
+
+\sectionheading{\code{exec()} Family}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Variants}: \code{execl}, \code{execv} (explicit path); \code{execlp}, \code{execvp} (search \code{PATH}); \code{execle}, \code{execve} (custom env).
+    \item On success, does not return; on failure returns \code{-1} and sets \code{errno}.
+    \item Open FDs persist across \code{exec()} unless \code{FD\_CLOEXEC} is set via \code{fcntl(fd, F\_SETFD, FD\_CLOEXEC)}.
+\end{itemize}
+
+\sectionheading{Pipes \& FIFOs (Extras)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Atomic writes}: Writes of size \(\le\) \code{PIPE\_BUF} to a pipe/FIFO are atomic; larger writes may interleave.
+    \item \textbf{EOF}: Reading returns \code{0} when all write ends are closed.
+    \item \code{int mkfifo(const char *path, mode\_t mode)}: Create a named pipe for unrelated processes; use \code{open()/read()/write()}.
+\end{itemize}
+
+\sectionheading{Sockets (Extras)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \code{setsockopt(sd, SOL\_SOCKET, SO\_REUSEADDR, ...)} (and optionally \code{SO\_REUSEPORT}): Rebind recently-used ports; mitigates \code{bind()} failing due to TIME\_WAIT.
+    \item \code{getaddrinfo()} (preferred over \code{gethostbyname()}): IPv4/IPv6, service names; free with \code{freeaddrinfo()}.
+\end{itemize}
+
+\sectionheading{Virtual Memory (Extras)}
+\begin{itemize}\itemsep0pt \parskip0pt
+    \item \textbf{Translation flow}: VA \(\to\) [VPN|Offset]; TLB lookup \(\to\) PPN on hit; on miss, consult page table; if not present, page fault \(\to\) OS brings page from disk, updates PTE, resumes; TLB updated.
+    \item \textbf{PTE fields}: valid/present, protection (R/W/X), dirty, accessed/reference, frame number.
+    \item \textbf{Context switch}: TLB may be flushed or tagged by ASID/PCID.
+\end{itemize}
+
+\end{multicols}
+\end{document}
